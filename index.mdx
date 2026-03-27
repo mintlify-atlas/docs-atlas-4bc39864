@@ -1,97 +1,81 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Screaming Frog API"
+description: "A Python library for querying and analyzing Screaming Frog SEO Spider crawl data programmatically."
 ---
 
-## Setting up
+Query and analyze Screaming Frog SEO Spider crawl data in Python — without manual exports. Load crawls directly from `.dbseospider` files, DuckDB caches, CSV exports, or the Screaming Frog CLI, then filter, diff, and audit at scale.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get crawl data into Python in under five minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="circle-down" href="/installation">
+    Install from PyPI and set up Java for Derby support.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Loading Crawls" icon="database" href="/loading/overview">
+    Load from CSV, Derby, DuckDB, or .seospider files.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="API Reference" icon="code" href="/api/crawl">
+    Full reference for every class, method, and parameter.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What you can do
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="Query pages & links" icon="magnifying-glass" href="/querying/pages-and-links">
+    Filter pages by status code, indexability, and more. Traverse inlinks and outlinks sitewide.
+  </Card>
+  <Card title="Access any GUI tab" icon="table" href="/querying/tabs-and-filters">
+    601 of 628 Screaming Frog tabs are mapped to Derby SQL — no CSV export required.
+  </Card>
+  <Card title="Audit your site" icon="triangle-exclamation" href="/reports/audit-helpers">
+    Run broken link, title/meta, indexability, and SEO issue reports in one call.
+  </Card>
+  <Card title="Diff crawls" icon="code-compare" href="/reports/crawl-diff">
+    Compare two crawls to track status, title, redirect, and content changes over time.
+  </Card>
+  <Card title="DuckDB analytics cache" icon="bolt" href="/loading/duckdb-cache">
+    Export Derby data to DuckDB for fast, repeated queries without re-opening Derby.
+  </Card>
+  <Card title="CLI & config automation" icon="terminal" href="/cli/cli-wrapper">
+    Start crawls, export tabs, and patch .seospiderconfig files from Python.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Get started in minutes
 
-## Need inspiration?
+<Steps>
+  <Step title="Install the package">
+    ```bash
+    pip install screamingfrog
+    ```
+  </Step>
+  <Step title="Load a crawl">
+    ```python
+    from screamingfrog import Crawl
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+    crawl = Crawl.load("./crawl.dbseospider")
+    ```
+  </Step>
+  <Step title="Query your data">
+    ```python
+    # Find all 404 pages
+    for page in crawl.pages().filter(status_code=404):
+        print(page["Address"])
+
+    # Run a broken links report
+    broken = crawl.broken_links_report()
+    ```
+  </Step>
+  <Step title="Export to DuckDB for faster repeated queries">
+    ```python
+    crawl.export_duckdb("./crawl.duckdb")
+    fast = Crawl.load("./crawl.duckdb")
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Derby support (`.dbseospider` files) requires a Java runtime. See [Installation](/installation) for setup instructions.
+</Note>

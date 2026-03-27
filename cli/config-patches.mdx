@@ -1,0 +1,261 @@
+---
+title: "Config patches"
+description: "Build and apply patches to Screaming Frog .seospiderconfig files using ConfigPatches, CustomSearch, and CustomJavaScript."
+---
+
+The `screamingfrog.config` module lets you construct a patch payload and apply it to a `.seospiderconfig` template. Use this to programmatically configure rendering mode, custom searches, custom JavaScript extractors, and custom extractions before running a crawl.
+
+<Note>
+  Writing `.seospiderconfig` files requires the `sf-config-builder` package. Install it with `pip install sf-config-builder`.
+</Note>
+
+---
+
+## `ConfigPatches`
+
+`ConfigPatches` is a mutable builder that accumulates all the changes you want to apply to a config file. All methods return `self`, so you can chain calls.
+
+```python
+from screamingfrog import ConfigPatches, CustomSearch, CustomJavaScript
+
+patches = ConfigPatches()
+patches.set("mCrawlConfig.mRenderingMode", "JAVASCRIPT")
+patches.add_custom_search(CustomSearch(name="Filter 1", query=".*", data_type="REGEX"))
+patches.add_custom_javascript(
+    CustomJavaScript(name="Extractor 1", javascript="return document.title;")
+)
+
+patch_json = patches.to_json()
+```
+
+### Methods
+
+<AccordionGroup>
+  <Accordion title="set(path, value)">
+    Set an arbitrary config property by its dot-notation path.
+
+    ```python
+    patches.set("mCrawlConfig.mMaxUrls", 5000)
+    patches.set("mCrawlConfig.mRenderingMode", "JAVASCRIPT")
+    ```
+
+    | Parameter | Type | Description |
+    |-----------|------|-------------|
+    | `path` | `str` | Dot-notation path of the config property to set. |
+    | `value` | `Any` | The value to assign. |
+  </Accordion>
+
+  <Accordion title="add_custom_search(rule)">
+    Add a `CustomSearch` rule to the patch payload.
+
+    ```python
+    from screamingfrog import ConfigPatches, CustomSearch
+
+    patches = ConfigPatches()
+    patches.add_custom_search(
+        CustomSearch(name="Filter 1", query=".*", data_type="REGEX")
+    )
+    ```
+
+    | Parameter | Type | Description |
+    |-----------|------|-------------|
+    | `rule` | `CustomSearch` | The search rule to add. |
+  </Accordion>
+
+  <Accordion title="remove_custom_search(name) / clear_custom_searches()">
+    Remove a named search rule or clear all custom searches from the config.
+
+    ```python
+    patches.remove_custom_search("Filter 1")
+    patches.clear_custom_searches()
+    ```
+  </Accordion>
+
+  <Accordion title="add_custom_javascript(rule)">
+    Add a `CustomJavaScript` extractor rule.
+
+    ```python
+    from screamingfrog import ConfigPatches, CustomJavaScript
+
+    patches = ConfigPatches()
+    patches.add_custom_javascript(
+        CustomJavaScript(name="Extractor 1", javascript="return document.title;")
+    )
+    ```
+
+    | Parameter | Type | Description |
+    |-----------|------|-------------|
+    | `rule` | `CustomJavaScript` | The JavaScript rule to add. |
+  </Accordion>
+
+  <Accordion title="remove_custom_javascript(name) / clear_custom_javascript()">
+    Remove a named JavaScript rule or clear all custom JavaScript from the config.
+
+    ```python
+    patches.remove_custom_javascript("Extractor 1")
+    patches.clear_custom_javascript()
+    ```
+  </Accordion>
+
+  <Accordion title="add_extraction(name, selector, ...)">
+    Add a custom extraction rule.
+
+    ```python
+    patches.add_extraction(
+        name="H1 Text",
+        selector="//h1",
+        selector_type="XPATH",
+        extract_mode="TEXT",
+    )
+    ```
+
+    | Parameter | Type | Default | Description |
+    |-----------|------|---------|-------------|
+    | `name` | `str` | — | Extraction rule name. |
+    | `selector` | `str` | — | XPath or CSS selector expression. |
+    | `selector_type` | `str` | `"XPATH"` | Selector type: `"XPATH"` or `"CSS"`. |
+    | `extract_mode` | `str` | `"TEXT"` | Extraction mode: `"TEXT"` or `"ATTRIBUTE"`. |
+    | `attribute` | `str \| None` | `None` | HTML attribute to extract when `extract_mode="ATTRIBUTE"`. |
+  </Accordion>
+
+  <Accordion title="remove_extraction(name) / clear_extractions()">
+    Remove a named extraction rule or clear all extraction rules.
+
+    ```python
+    patches.remove_extraction("H1 Text")
+    patches.clear_extractions()
+    ```
+  </Accordion>
+
+  <Accordion title="to_dict() / to_json()">
+    Serialize the patch payload to a dictionary or a JSON string.
+
+    ```python
+    d = patches.to_dict()       # dict
+    j = patches.to_json()       # str (indented JSON)
+    j = patches.to_json(indent=4)
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## `CustomSearch`
+
+Represents a single custom search rule.
+
+```python
+from screamingfrog import CustomSearch
+
+rule = CustomSearch(
+    name="Filter 1",
+    query=".*",
+    data_type="REGEX",
+)
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `name` | `str` | — | Display name for the rule. |
+| `query` | `str` | — | Search query string or pattern. |
+| `mode` | `str` | `"CONTAINS"` | Match mode: `"CONTAINS"`, `"DOES_NOT_CONTAIN"`, `"REGEX"`, etc. |
+| `data_type` | `str` | `"TEXT"` | Data type: `"TEXT"` or `"REGEX"`. |
+| `scope` | `str` | `"HTML"` | Scope to search: `"HTML"`, `"TEXT"`, etc. |
+| `case_sensitive` | `bool` | `False` | Whether the search is case-sensitive. |
+| `xpath` | `str \| None` | `None` | Optional XPath expression to scope the search. |
+
+---
+
+## `CustomJavaScript`
+
+Represents a single custom JavaScript extractor.
+
+```python
+from screamingfrog import CustomJavaScript
+
+rule = CustomJavaScript(
+    name="Extractor 1",
+    javascript="return document.title;",
+)
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `name` | `str` | — | Display name for the extractor. |
+| `javascript` | `str` | — | JavaScript snippet to execute. Must `return` a value. |
+| `type` | `str` | `"EXTRACTION"` | Script type. |
+| `timeout_secs` | `int` | `10` | Execution timeout in seconds. |
+| `content_types` | `str` | `"text/html"` | MIME types the script applies to. |
+
+---
+
+## `write_seospider_config`
+
+Apply a `ConfigPatches` payload to a template `.seospiderconfig` file and write the result to a new file.
+
+```python
+from screamingfrog import ConfigPatches, write_seospider_config
+
+patches = ConfigPatches().set("mCrawlConfig.mMaxUrls", 5000)
+
+write_seospider_config(
+    "base.seospiderconfig",
+    "alpha.seospiderconfig",
+    patches,
+)
+```
+
+**Signature:**
+
+```python
+write_seospider_config(
+    template_config: str | Path,
+    output_config: str | Path,
+    patches: ConfigPatches | Mapping[str, Any],
+    *,
+    sf_path: str | None = None,
+) -> Path
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `template_config` | `str \| Path` | Path to the source `.seospiderconfig` file. |
+| `output_config` | `str \| Path` | Path to write the patched config to. |
+| `patches` | `ConfigPatches \| Mapping` | Patch payload. Pass a `ConfigPatches` instance or a raw dict. |
+| `sf_path` | `str \| None` | Optional path to the Screaming Frog installation for the config builder. |
+
+Returns the `Path` of the written output file.
+
+---
+
+## Full example
+
+The following example builds a config that enables JavaScript rendering, adds a regex custom search, and adds a JavaScript extractor — then writes the result to a new config file:
+
+```python
+from screamingfrog import (
+    ConfigPatches,
+    CustomJavaScript,
+    CustomSearch,
+    write_seospider_config,
+)
+
+patches = ConfigPatches()
+patches.set("mCrawlConfig.mRenderingMode", "JAVASCRIPT")
+patches.add_custom_search(CustomSearch(name="Filter 1", query=".*", data_type="REGEX"))
+patches.add_custom_javascript(
+    CustomJavaScript(name="Extractor 1", javascript="return document.title;")
+)
+
+write_seospider_config(
+    "base.seospiderconfig",
+    "js-crawl.seospiderconfig",
+    patches,
+)
+```
+
+Inspect the patch payload before writing:
+
+```python
+print(patches.to_json())
+```

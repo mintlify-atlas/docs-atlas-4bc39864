@@ -1,0 +1,1042 @@
+---
+title: "Crawl"
+description: "The Crawl class is the primary entry point for querying Screaming Frog crawl data. It abstracts backend differences across CSV exports, SQLite, Derby, and DuckDB sources."
+---
+
+```python
+from screamingfrog import Crawl
+```
+
+<AccordionGroup>
+
+  <Accordion title="Class methods (loaders)" defaultOpen={true}>
+
+## `Crawl.load`
+
+Universal loader. Detects the backend from the path extension or format and delegates to the appropriate specific loader.
+
+```python
+Crawl.load(
+    path,
+    *,
+    source_type="auto",
+    materialize_dbseospider=True,
+    dbseospider_overwrite=True,
+    dbseospider_backend="duckdb",
+    db_id_backend="duckdb",
+    seospider_backend="duckdb",
+    duckdb_path=None,
+    duckdb_namespace=None,
+    duckdb_tabs=None,
+    duckdb_if_exists="auto",
+    export_dir=None,
+    export_tabs=None,
+    export_profile=None,
+    csv_fallback=True,
+    ensure_db_mode=True,
+) -> Crawl
+```
+
+<ParamField path="path" type="string" required>
+  Path to the crawl source. Accepts a CSV exports directory, `.db`/`.sqlite` file, `.duckdb` file, `.dbseospider` file, `.seospider` file, or a DB crawl UUID string.
+</ParamField>
+
+<ParamField path="source_type" type="string" default="auto">
+  Force a specific loader instead of auto-detection. Accepted values: `"auto"`, `"exports"`, `"csv"`, `"duckdb"`, `"sqlite"`, `"db"`, `"derby"`, `"dbseospider"`, `"seospider"`, `"db_id"`.
+</ParamField>
+
+<ParamField path="materialize_dbseospider" type="boolean" default={true}>
+  When loading a `.seospider` file, write a `.dbseospider` sidecar file next to the crawl before opening it. Set to `False` to skip the extra disk write.
+</ParamField>
+
+<ParamField path="dbseospider_overwrite" type="boolean" default={true}>
+  Overwrite an existing `.dbseospider` sidecar. Set to `False` to reuse a cached copy.
+</ParamField>
+
+<ParamField path="dbseospider_backend" type="string" default="duckdb">
+  Backend used when loading a `.dbseospider` file. `"duckdb"` (default) or `"derby"`.
+</ParamField>
+
+<ParamField path="db_id_backend" type="string" default="duckdb">
+  Backend used when loading by DB crawl ID. `"duckdb"` (default), `"derby"`, or `"csv"`.
+</ParamField>
+
+<ParamField path="seospider_backend" type="string" default="duckdb">
+  Backend used when loading a `.seospider` file. `"duckdb"` (default), `"derby"`, or `"csv"`.
+</ParamField>
+
+<ParamField path="duckdb_path" type="string">
+  Path for the DuckDB cache file. Defaults to a sibling file next to the source.
+</ParamField>
+
+<ParamField path="duckdb_namespace" type="string">
+  Namespace within the DuckDB file. Allows multiple crawls in one `.duckdb` file.
+</ParamField>
+
+<ParamField path="duckdb_tabs" type="string | string[]">
+  Tabs to materialize into the DuckDB cache. Pass `"all"` to materialize every available mapped tab.
+</ParamField>
+
+<ParamField path="duckdb_if_exists" type="string" default="auto">
+  Cache rebuild strategy. `"auto"` rebuilds only when the Derby source has changed. `"replace"` always rebuilds. `"skip"` keeps the existing cache unchanged.
+</ParamField>
+
+<ParamField path="export_dir" type="string">
+  Directory for CLI-driven CSV exports (used when `seospider_backend="csv"` or `db_id_backend="csv"`).
+</ParamField>
+
+<ParamField path="export_tabs" type="string[]">
+  Tabs to export when driving the Screaming Frog CLI.
+</ParamField>
+
+<ParamField path="export_profile" type="string">
+  Export profile name. `"kitchen_sink"` exports all tabs from the SF UI.
+</ParamField>
+
+<ParamField path="csv_fallback" type="boolean" default={true}>
+  Allow automatic fallback to CSV exports when a Derby-backed tab is missing or a column is not mapped.
+</ParamField>
+
+<ParamField path="ensure_db_mode" type="boolean" default={true}>
+  Temporarily patch `spider.config` to `storage.mode=DB` before converting a `.seospider` crawl.
+</ParamField>
+
+<CodeGroup>
+
+```python CSV exports directory
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./exports")
+```
+
+```python DuckDB cache
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.duckdb")
+```
+
+```python .seospider file
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.seospider")
+```
+
+```python DB crawl ID
+from screamingfrog import Crawl
+
+crawl = Crawl.load(
+    "138edb21-61d0-41cd-9e9b-725b592a471c",
+    source_type="db_id",
+)
+```
+
+</CodeGroup>
+
+---
+
+## `Crawl.from_exports`
+
+Load from a directory of Screaming Frog CSV export files.
+
+```python
+Crawl.from_exports(export_dir: str) -> Crawl
+```
+
+<ParamField path="export_dir" type="string" required>
+  Path to a directory containing Screaming Frog CSV export files.
+</ParamField>
+
+---
+
+## `Crawl.from_database`
+
+Load from a Screaming Frog SQLite (`.db` / `.sqlite`) database.
+
+```python
+Crawl.from_database(db_path: str) -> Crawl
+```
+
+<ParamField path="db_path" type="string" required>
+  Path to the SQLite database file.
+</ParamField>
+
+<Note>
+  The SQLite backend supports a limited set of high-value tabs: response codes, titles, meta descriptions, and `internal_all`.
+</Note>
+
+---
+
+## `Crawl.from_duckdb`
+
+Load from a DuckDB analytics cache file.
+
+```python
+Crawl.from_duckdb(db_path: str, *, namespace: str | None = None) -> Crawl
+```
+
+<ParamField path="db_path" type="string" required>
+  Path to the `.duckdb` file.
+</ParamField>
+
+<ParamField path="namespace" type="string">
+  Namespace within the DuckDB file. Required when a single file holds multiple crawls.
+</ParamField>
+
+---
+
+## `Crawl.duckdb_namespaces`
+
+List all crawl namespaces stored in a DuckDB file.
+
+```python
+Crawl.duckdb_namespaces(db_path: str) -> list[str]
+```
+
+<ParamField path="db_path" type="string" required>
+  Path to the `.duckdb` file.
+</ParamField>
+
+```python
+namespaces = Crawl.duckdb_namespaces("./portfolio.duckdb")
+client_a = Crawl.from_duckdb("./portfolio.duckdb", namespace="client-a")
+```
+
+---
+
+## `Crawl.from_derby`
+
+Load from a Derby database directory or `.dbseospider` archive.
+
+```python
+Crawl.from_derby(
+    db_path: str,
+    mapping_path: str | None = None,
+    derby_jar: str | None = None,
+    *,
+    backend: str = "duckdb",
+    duckdb_path: str | None = None,
+    duckdb_namespace: str | None = None,
+    duckdb_tables: Sequence[str] | None = None,
+    duckdb_tabs: Sequence[str] | str | None = None,
+    duckdb_if_exists: str = "auto",
+    csv_fallback: bool = True,
+    csv_fallback_cache_dir: str | None = None,
+    csv_fallback_profile: str = "kitchen_sink",
+    csv_fallback_warn: bool = True,
+    cli_path: str | None = None,
+    export_format: str = "csv",
+    headless: bool = True,
+    overwrite: bool = False,
+) -> Crawl
+```
+
+<ParamField path="db_path" type="string" required>
+  Path to the Derby database directory or `.dbseospider` file.
+</ParamField>
+
+<ParamField path="mapping_path" type="string">
+  Path to a custom `mapping.json` schema file. Defaults to the bundled `schemas/mapping.json`.
+</ParamField>
+
+<ParamField path="derby_jar" type="string">
+  Path to Derby JAR files. Defaults to the bundled Apache Derby 10.17.1.0 jars.
+</ParamField>
+
+<ParamField path="backend" type="string" default="duckdb">
+  Analysis engine. `"duckdb"` (default) auto-promotes to a DuckDB cache. `"derby"` stays on Derby directly.
+</ParamField>
+
+<ParamField path="duckdb_path" type="string">
+  Path for the DuckDB cache. Defaults to a sibling `.duckdb` file next to `db_path`.
+</ParamField>
+
+<ParamField path="duckdb_tabs" type="string | string[]">
+  Tabs to materialize into the DuckDB cache. Pass `"all"` for every mapped tab.
+</ParamField>
+
+<ParamField path="duckdb_if_exists" type="string" default="auto">
+  `"auto"` rebuilds only when the Derby source changed.
+</ParamField>
+
+<ParamField path="csv_fallback" type="boolean" default={true}>
+  Enable automatic CSV export fallback for missing or unmapped Derby tabs.
+</ParamField>
+
+---
+
+## `Crawl.from_seospider`
+
+Load from a `.seospider` crawl file. Converts the crawl to DB mode, optionally materializes a `.dbseospider` sidecar, and opens it for analysis.
+
+```python
+Crawl.from_seospider(
+    crawl_path: str,
+    export_dir: str | None = None,
+    *,
+    backend: str = "duckdb",
+    project_root: str | None = None,
+    dbseospider_path: str | None = None,
+    materialize_dbseospider: bool = True,
+    dbseospider_overwrite: bool = True,
+    ensure_db_mode: bool = True,
+    spider_config_path: str | None = None,
+    duckdb_path: str | None = None,
+    duckdb_namespace: str | None = None,
+    duckdb_tabs: Sequence[str] | str | None = None,
+    duckdb_if_exists: str = "auto",
+    export_tabs: Sequence[str] | None = None,
+    export_profile: str | None = None,
+    csv_fallback: bool = True,
+) -> Crawl
+```
+
+<ParamField path="crawl_path" type="string" required>
+  Path to the `.seospider` file.
+</ParamField>
+
+<ParamField path="backend" type="string" default="duckdb">
+  Analysis engine. `"duckdb"`, `"derby"`, or `"csv"`.
+</ParamField>
+
+<ParamField path="materialize_dbseospider" type="boolean" default={true}>
+  Write a `.dbseospider` sidecar file next to the crawl.
+</ParamField>
+
+<ParamField path="ensure_db_mode" type="boolean" default={true}>
+  Temporarily patch `spider.config` to `storage.mode=DB` before conversion.
+</ParamField>
+
+<ParamField path="export_tabs" type="string[]">
+  Tabs to export when using `backend="csv"`.
+</ParamField>
+
+<ParamField path="export_profile" type="string">
+  Export profile name, e.g. `"kitchen_sink"`.
+</ParamField>
+
+---
+
+## `Crawl.from_db_id`
+
+Load a DB-mode crawl by its crawl UUID (as stored in `ProjectInstanceData`).
+
+```python
+Crawl.from_db_id(
+    crawl_id: str,
+    export_dir: str | None = None,
+    *,
+    backend: str = "duckdb",
+    project_root: str | None = None,
+    duckdb_path: str | None = None,
+    duckdb_namespace: str | None = None,
+    duckdb_tabs: Sequence[str] | str | None = None,
+    duckdb_if_exists: str = "auto",
+    export_tabs: Sequence[str] | None = None,
+    export_profile: str | None = None,
+    csv_fallback: bool = True,
+) -> Crawl
+```
+
+<ParamField path="crawl_id" type="string" required>
+  UUID of the DB-mode crawl, e.g. `"138edb21-61d0-41cd-9e9b-725b592a471c"`.
+</ParamField>
+
+<ParamField path="backend" type="string" default="duckdb">
+  Analysis engine. `"duckdb"` (default), `"derby"`, or `"csv"`.
+</ParamField>
+
+<ParamField path="project_root" type="string">
+  Override the `ProjectInstanceData` root directory. Defaults to the standard Screaming Frog data path.
+</ParamField>
+
+  </Accordion>
+
+  <Accordion title="Instance properties">
+
+## `crawl.internal`
+
+Returns an `InternalView` over the crawl's internal pages. The view is lazy and iterable.
+
+```python
+crawl.internal  # -> InternalView
+```
+
+```python
+for page in crawl.internal.filter(status_code=404):
+    print(page.address)
+```
+
+**`InternalView` methods:**
+
+| Method | Returns | Description |
+|---|---|---|
+| `filter(**kwargs)` | `InternalView` | Apply column filters |
+| `search(term, ...)` | `SearchInternalView` | Text search across fields |
+| `count()` | `int` | Count matching pages |
+| `collect()` | `list[InternalPage]` | Materialise to list |
+| `first()` | `InternalPage \| None` | First matching page |
+| `to_pandas()` | `DataFrame` | Convert to pandas |
+| `to_polars()` | `DataFrame` | Convert to polars |
+
+---
+
+## `crawl.tabs`
+
+List available export tabs for the current backend.
+
+```python
+crawl.tabs  # -> list[str]
+```
+
+  </Accordion>
+
+  <Accordion title="Navigation and data access">
+
+## `crawl.tab`
+
+Access a generic export tab by name (CSV file name, with or without extension).
+
+```python
+crawl.tab(name: str) -> TabView
+```
+
+<ParamField path="name" type="string" required>
+  Tab name, e.g. `"internal_all"`, `"response_codes_all"`, `"page_titles"`.
+</ParamField>
+
+```python
+for row in crawl.tab("response_codes_all"):
+    print(row["Address"], row["Status Code"])
+
+# Filter by column value
+for row in crawl.tab("internal_all").filter(status_code="404"):
+    print(row["Address"])
+
+# Apply a GUI filter
+for row in crawl.tab("page_titles").filter(gui="Missing"):
+    print(row["Address"], row["Title 1"])
+```
+
+**`TabView` methods:**
+
+| Method | Returns | Description |
+|---|---|---|
+| `filter(**kwargs)` | `TabView` | Apply column or GUI filters |
+| `search(term, ...)` | `SearchRowView` | Text search |
+| `count()` | `int` | Count rows |
+| `collect()` | `list[dict]` | Materialise to list |
+| `first()` | `dict \| None` | First row |
+| `to_pandas()` | `DataFrame` | Convert to pandas |
+| `to_polars()` | `DataFrame` | Convert to polars |
+
+---
+
+## `crawl.pages`
+
+Sitewide page view backed by the internal page model.
+
+```python
+crawl.pages() -> PageView
+```
+
+```python
+pages_404 = crawl.pages().filter(status_code=404).collect()
+lightweight = crawl.pages().select("Address", "Status Code", "Title 1").collect()
+```
+
+**`PageView` methods:** same as `TabView` plus `select(*fields) -> ProjectedPageView`.
+
+---
+
+## `crawl.links`
+
+Sitewide inlinks or outlinks view.
+
+```python
+crawl.links(direction: str = "out") -> LinkView
+```
+
+<ParamField path="direction" type="string" default="out">
+  `"out"` (default) for outlinks; `"in"` for inlinks.
+</ParamField>
+
+```python
+broken_inlinks = crawl.links("in").filter(status_code=404).collect()
+nofollow_inlinks = crawl.links("in").filter(rel="nofollow").collect()
+```
+
+**`LinkView` methods:** same as `TabView` plus `select(*fields) -> ProjectedLinkView`.
+
+---
+
+## `crawl.section`
+
+Scope page and link views to a URL or path prefix.
+
+```python
+crawl.section(prefix: str) -> CrawlSection
+```
+
+<ParamField path="prefix" type="string" required>
+  URL path prefix (e.g. `"/blog"`) or full URL prefix (e.g. `"https://example.com/blog"`).
+</ParamField>
+
+```python
+blog_pages = crawl.section("/blog").pages().collect()
+blog_inlinks = crawl.section("/blog").tab("all_inlinks").collect()
+```
+
+**`CrawlSection` methods:**
+
+| Method | Returns | Description |
+|---|---|---|
+| `pages()` | `ScopedRowView` | Pages within the prefix |
+| `links(direction="out")` | `ScopedRowView` | Links within the prefix |
+| `tab(name, fields=None)` | `ScopedRowView` | Any tab scoped to the prefix |
+
+---
+
+## `crawl.search`
+
+Text search across the sitewide page view.
+
+```python
+crawl.search(
+    term: str,
+    *,
+    fields: Sequence[str] | None = None,
+    case_sensitive: bool = False,
+) -> SearchRowView
+```
+
+<ParamField path="term" type="string" required>
+  Search term to match against page fields.
+</ParamField>
+
+<ParamField path="fields" type="string[]">
+  Restrict the search to specific field names. Searches all fields when `None`.
+</ParamField>
+
+<ParamField path="case_sensitive" type="boolean" default={false}>
+  Enable case-sensitive matching.
+</ParamField>
+
+```python
+matching = crawl.search("canonical", fields=["Address", "Title 1"]).collect()
+```
+
+---
+
+## `crawl.inlinks` / `crawl.outlinks`
+
+Return inlinks or outlinks for a specific URL. Requires a DB-backed crawl.
+
+```python
+crawl.inlinks(url: str) -> Iterator[Link]
+crawl.outlinks(url: str) -> Iterator[Link]
+```
+
+<ParamField path="url" type="string" required>
+  Absolute URL of the page.
+</ParamField>
+
+```python
+for link in crawl.inlinks("https://example.com/page"):
+    if link.data.get("NoFollow"):
+        print(link.source, "->", link.destination)
+```
+
+  </Accordion>
+
+  <Accordion title="Summary and export">
+
+## `crawl.summary`
+
+Return a compact crawl-level summary dict for monitoring and automation.
+
+```python
+crawl.summary() -> dict
+```
+
+Core counts (`pages`, `tabs`) are always populated. Issue-family and chain totals may be `None` on lean DuckDB caches until the relevant tabs are materialized.
+
+```python
+print(crawl.summary())
+# {
+#   "pages": 4231,
+#   "tabs": 48,
+#   "broken_pages": 12,
+#   "broken_inlinks": 37,
+#   ...
+# }
+```
+
+---
+
+## `crawl.export_duckdb`
+
+Export the current crawl into a DuckDB analytics cache file.
+
+```python
+crawl.export_duckdb(
+    path: str,
+    *,
+    tables: Sequence[str] | None = None,
+    tabs: Sequence[str] | str | None = None,
+    if_exists: str = "replace",
+    source_label: str | None = None,
+    namespace: str | None = None,
+) -> Path
+```
+
+<ParamField path="path" type="string" required>
+  Destination path for the `.duckdb` file.
+</ParamField>
+
+<ParamField path="tables" type="string[]">
+  Raw Derby/SQLite tables to include. Defaults to all tables.
+</ParamField>
+
+<ParamField path="tabs" type="string | string[]">
+  Export tab names to include. Pass `"all"` for every mapped tab.
+</ParamField>
+
+<ParamField path="if_exists" type="string" default="replace">
+  `"replace"` (default) always overwrites the cache. `"auto"` rebuilds only when the source has changed. `"skip"` keeps the existing file unchanged.
+</ParamField>
+
+<ParamField path="source_label" type="string">
+  Human-readable label stored in the DuckDB metadata.
+</ParamField>
+
+<ParamField path="namespace" type="string">
+  Namespace to store this crawl under. Allows multiple crawls in one file.
+</ParamField>
+
+```python
+# Export with namespace for portfolio analysis
+crawl.export_duckdb("./portfolio.duckdb", namespace="client-a", if_exists="auto")
+other.export_duckdb("./portfolio.duckdb", namespace="client-b", if_exists="auto")
+```
+
+  </Accordion>
+
+  <Accordion title="Raw SQL and query builder">
+
+## `crawl.query`
+
+Build a chainable SQL query against a backend table.
+
+```python
+crawl.query(schema: str, table: str | None = None) -> QueryView
+```
+
+<ParamField path="schema" type="string" required>
+  Schema name (e.g. `"APP"`) or a fully-qualified table name.
+</ParamField>
+
+<ParamField path="table" type="string">
+  Table name (e.g. `"URLS"`). Optional when `schema` is already fully qualified.
+</ParamField>
+
+**`QueryView` methods:** `select(*columns)`, `where(clause, *params)`, `group_by(*columns)`, `having(clause, *params)`, `order_by(*clauses)`, `limit(n)`, `collect()`, `first()`, `to_pandas()`, `to_polars()`, `to_sql()`.
+
+```python
+rows = (
+    crawl.query("APP", "URLS")
+    .select("ENCODED_URL", "RESPONSE_CODE")
+    .where("RESPONSE_CODE >= ?", 400)
+    .order_by("RESPONSE_CODE DESC")
+    .limit(100)
+    .collect()
+)
+```
+
+---
+
+## `crawl.raw`
+
+Yield raw rows from a backend table. Derby and SQLite only.
+
+```python
+crawl.raw(table: str) -> Iterator[dict]
+```
+
+<ParamField path="table" type="string" required>
+  Fully-qualified table name, e.g. `"APP.URLS"`.
+</ParamField>
+
+---
+
+## `crawl.sql`
+
+Execute a raw SQL query and yield rows as dicts. Derby and SQLite only.
+
+```python
+crawl.sql(query: str, params: Sequence | None = None) -> Iterator[dict]
+```
+
+<ParamField path="query" type="string" required>
+  SQL query string. Use `?` for positional parameters.
+</ParamField>
+
+<ParamField path="params" type="array">
+  Positional parameter values.
+</ParamField>
+
+```python
+for row in crawl.sql(
+    "SELECT ENCODED_URL, RESPONSE_CODE FROM APP.URLS WHERE RESPONSE_CODE >= ?",
+    [400],
+):
+    print(row)
+```
+
+<Warning>
+  `raw()` and `sql()` are not supported for CSV/CLI export backends.
+</Warning>
+
+  </Accordion>
+
+  <Accordion title="Tab metadata helpers">
+
+## `crawl.tab_filters`
+
+List available GUI filter names for a tab.
+
+```python
+crawl.tab_filters(name: str) -> list[str]
+```
+
+<ParamField path="name" type="string" required>
+  Tab name, e.g. `"Page Titles"`.
+</ParamField>
+
+---
+
+## `crawl.tab_filter_defs`
+
+Return the full filter definition objects for a tab.
+
+```python
+crawl.tab_filter_defs(name: str) -> list
+```
+
+<ParamField path="name" type="string" required>
+  Tab name.
+</ParamField>
+
+---
+
+## `crawl.tab_columns`
+
+Return column names available for a tab.
+
+```python
+crawl.tab_columns(name: str) -> list[str]
+```
+
+<ParamField path="name" type="string" required>
+  Tab name.
+</ParamField>
+
+---
+
+## `crawl.describe_tab`
+
+Return a dict with both `columns` and `filters` for a tab in one call.
+
+```python
+crawl.describe_tab(name: str) -> dict
+```
+
+<ParamField path="name" type="string" required>
+  Tab name.
+</ParamField>
+
+```python
+print(crawl.describe_tab("page_titles"))
+# {"tab": "page_titles", "columns": [...], "filters": [...]}
+```
+
+  </Accordion>
+
+  <Accordion title="Crawl comparison">
+
+## `crawl.compare`
+
+Compare two crawls and return a `CrawlDiff` with structural changes.
+
+```python
+crawl.compare(
+    other: Crawl,
+    *,
+    title_fields: Sequence[str] | None = None,
+    redirect_fields: Sequence[str] | None = None,
+    redirect_type_fields: Sequence[str] | None = None,
+    field_groups: dict[str, Sequence[str]] | None = None,
+) -> CrawlDiff
+```
+
+<ParamField path="other" type="Crawl" required>
+  The older crawl to compare against.
+</ParamField>
+
+<ParamField path="title_fields" type="string[]">
+  Field names used for title comparison. Defaults to `["Title 1", "Title"]`.
+</ParamField>
+
+<ParamField path="redirect_fields" type="string[]">
+  Field names used to detect redirect targets. Defaults to `["Redirect URL", "Redirect URI", "Redirect Destination"]`.
+</ParamField>
+
+<ParamField path="redirect_type_fields" type="string[]">
+  Field names used to detect redirect type. Defaults to `["Redirect Type"]`.
+</ParamField>
+
+<ParamField path="field_groups" type="object">
+  Custom field group definitions for extended field diffing. Defaults to the built-in groups covering canonical, meta, heading, indexability, and directives fields.
+</ParamField>
+
+```python
+old = Crawl.load("./crawl-jan.dbseospider")
+new = Crawl.load("./crawl-feb.dbseospider")
+
+diff = new.compare(old)
+print(diff.summary())
+
+for change in diff.status_changes:
+    print(change.url, change.old_status, "->", change.new_status)
+```
+
+**`CrawlDiff` methods:** `summary() -> dict`, `to_rows() -> list[dict]`, `to_pandas()`, `to_polars()`.
+
+  </Accordion>
+
+  <Accordion title="Report helpers">
+
+## `crawl.broken_links_report`
+
+Return broken internal URLs with inlink counts and sampled inlink sources.
+
+```python
+crawl.broken_links_report(
+    *,
+    min_status: int = 400,
+    max_status: int = 599,
+    max_inlinks: int | None = 25,
+) -> list[dict]
+```
+
+<ParamField path="min_status" type="number" default={400}>
+  Minimum HTTP status code to include.
+</ParamField>
+
+<ParamField path="max_status" type="number" default={599}>
+  Maximum HTTP status code to include.
+</ParamField>
+
+<ParamField path="max_inlinks" type="number" default={25}>
+  Maximum number of sampled inlink sources per broken URL. `None` returns all.
+</ParamField>
+
+---
+
+## `crawl.broken_inlinks_report`
+
+Return sitewide inlinks pointing to broken destinations.
+
+```python
+crawl.broken_inlinks_report(
+    *,
+    min_status: int = 400,
+    max_status: int = 599,
+) -> list[dict]
+```
+
+---
+
+## `crawl.nofollow_inlinks_report`
+
+Return sitewide inlinks marked as nofollow.
+
+```python
+crawl.nofollow_inlinks_report() -> list[dict]
+```
+
+---
+
+## `crawl.title_meta_audit`
+
+Return pages with missing titles or missing meta descriptions as flat issue rows.
+
+```python
+crawl.title_meta_audit() -> list[dict]
+```
+
+---
+
+## `crawl.indexability_audit`
+
+Return non-indexable pages with their key indexability fields.
+
+```python
+crawl.indexability_audit() -> list[dict]
+```
+
+---
+
+## `crawl.orphan_pages_report`
+
+Return pages that have no incoming links in the crawl graph.
+
+```python
+crawl.orphan_pages_report(
+    *,
+    ignore_self_links: bool = True,
+    only_indexable: bool = False,
+) -> list[dict]
+```
+
+<ParamField path="ignore_self_links" type="boolean" default={true}>
+  Exclude self-referencing links when computing inlink counts.
+</ParamField>
+
+<ParamField path="only_indexable" type="boolean" default={false}>
+  Return only pages that are also indexable.
+</ParamField>
+
+---
+
+## `crawl.security_issues_report`
+
+Return flat rows from all available security issue tabs (missing HSTS, missing CSP, mixed content, etc.).
+
+```python
+crawl.security_issues_report() -> list[dict]
+```
+
+---
+
+## `crawl.canonical_issues_report`
+
+Return flat rows from all available canonical issue tabs.
+
+```python
+crawl.canonical_issues_report() -> list[dict]
+```
+
+---
+
+## `crawl.hreflang_issues_report`
+
+Return flat rows from all available hreflang issue tabs.
+
+```python
+crawl.hreflang_issues_report() -> list[dict]
+```
+
+---
+
+## `crawl.redirect_issues_report`
+
+Return flat rows from all available redirect issue tabs.
+
+```python
+crawl.redirect_issues_report() -> list[dict]
+```
+
+  </Accordion>
+
+  <Accordion title="Chain helpers">
+
+## `crawl.redirect_chains`
+
+Iterate redirect chain rows with optional hop count and loop filtering.
+
+```python
+crawl.redirect_chains(
+    *,
+    min_hops: int | None = None,
+    max_hops: int | None = None,
+    loop: bool | None = None,
+) -> Iterator[dict]
+```
+
+<ParamField path="min_hops" type="number">
+  Minimum number of redirect hops. `None` disables the lower bound.
+</ParamField>
+
+<ParamField path="max_hops" type="number">
+  Maximum number of redirect hops. `None` disables the upper bound.
+</ParamField>
+
+<ParamField path="loop" type="boolean">
+  `True` to include only loops. `False` to exclude loops. `None` returns all.
+</ParamField>
+
+---
+
+## `crawl.canonical_chains`
+
+Iterate canonical chain rows with optional hop count and loop filtering.
+
+```python
+crawl.canonical_chains(
+    *,
+    min_hops: int | None = None,
+    max_hops: int | None = None,
+    loop: bool | None = None,
+) -> Iterator[dict]
+```
+
+---
+
+## `crawl.redirect_and_canonical_chains`
+
+Iterate mixed redirect and canonical chain rows.
+
+```python
+crawl.redirect_and_canonical_chains(
+    *,
+    min_hops: int | None = None,
+    max_hops: int | None = None,
+    loop: bool | None = None,
+) -> Iterator[dict]
+```
+
+---
+
+## `crawl.redirect_chain_report`
+
+Collected variant of `redirect_chains`. Returns a list instead of an iterator.
+
+```python
+crawl.redirect_chain_report(
+    *,
+    min_hops: int | None = None,
+    max_hops: int | None = None,
+    loop: bool | None = None,
+) -> list[dict]
+```
+
+```python
+# Redirect chains with 3+ hops, no loops
+for row in crawl.redirect_chains(min_hops=3, loop=False):
+    print(row["Address"], row.get("Number of Redirects"))
+
+# Canonical chains
+for row in crawl.canonical_chains(min_hops=2):
+    print(row["Address"], row.get("Number of Canonicals"))
+
+# As a collected report
+chains = crawl.redirect_chain_report(min_hops=3)
+```
+
+<Tip>
+  Chain helpers fall back to raw DuckDB traversal on lean caches, so they work without pre-materialized chain tabs.
+</Tip>
+
+  </Accordion>
+
+</AccordionGroup>

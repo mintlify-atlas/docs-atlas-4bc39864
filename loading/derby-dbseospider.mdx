@@ -1,0 +1,112 @@
+---
+title: "Derby & .dbseospider"
+description: "Load .dbseospider files or internal DB crawl IDs backed by the Derby database engine."
+---
+
+`.dbseospider` files are zip archives of a Screaming Frog DB-mode crawl folder. They give you direct access to the full Derby relational schema — every URL, response code, link, and directive — without any manual CSV exports.
+
+<Note>
+Derby loads require a Java runtime. See the [Java setup](#java-requirement) section below.
+</Note>
+
+## Load a .dbseospider file
+
+Pass the file path to `Crawl.load`. The library auto-promotes the crawl to DuckDB-backed analysis by default:
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+```
+
+To stay on Derby and skip the DuckDB promotion:
+
+```python
+crawl = Crawl.load("./crawl.dbseospider", dbseospider_backend="derby", csv_fallback=False)
+```
+
+## Load from a DB crawl ID
+
+If Screaming Frog is installed locally, you can load a crawl directly from `ProjectInstanceData` by its UUID:
+
+```python
+crawl = Crawl.load("138edb21-61d0-41cd-9e9b-725b592a471c", source_type="db_id")
+```
+
+## Discover available DB crawls
+
+Use `list_crawls()` to enumerate DB-mode crawls in your local `ProjectInstanceData` directory without opening Derby or starting Java:
+
+```python
+from screamingfrog import list_crawls
+
+for info in list_crawls():
+    print(info.db_id, info.url, info.urls_crawled, info.modified)
+
+# Load the most recent crawl
+latest = list_crawls()[0]
+crawl = Crawl.load(latest.db_id, source_type="db_id")
+```
+
+`list_crawls()` returns `CrawlInfo` objects with:
+- `db_id` — crawl UUID folder name
+- `url` — crawl start URL
+- `urls_crawled` — number of crawled URLs
+- `percent_complete` — crawl completion percentage
+- `modified` — last modified timestamp (UTC)
+- `path` — absolute path to the crawl folder
+
+## Cache and overwrite options
+
+### dbseospider_overwrite
+
+By default, `Crawl.load` overwrites an existing `.dbseospider` cache. Set `dbseospider_overwrite=False` to reuse a previously created cache file and skip re-exporting:
+
+```python
+crawl = Crawl.load("./crawl.seospider", dbseospider_overwrite=False)
+```
+
+### materialize_dbseospider
+
+By default, `.seospider` loads auto-create a `.dbseospider` sidecar file next to the crawl. Set `materialize_dbseospider=False` to skip creating the sidecar and load via Derby's `ProjectInstanceData` path directly:
+
+```python
+crawl = Crawl.load("./crawl.seospider", materialize_dbseospider=False)
+```
+
+## CSV fallback
+
+`csv_fallback=True` is enabled by default. When Derby is missing a column or a GUI filter is not yet mapped, the library automatically exports the relevant CSV tab on demand and falls back to it. Set `csv_fallback=False` to disable:
+
+```python
+crawl = Crawl.load("./crawl.dbseospider", csv_fallback=False)
+```
+
+The CSV fallback cache is stored next to the crawl by default. Override the location with `csv_fallback_cache_dir`.
+
+## Java requirement
+
+Derby loads require a Java runtime (`java` or `java.exe`) in your `PATH` or at `JAVA_HOME`. If Java is missing, you'll see:
+
+```
+RuntimeError: Java runtime not found. Set JAVA_HOME or add java to PATH.
+```
+
+**Quick check:**
+
+```bash
+java -version
+```
+
+If Screaming Frog desktop is installed, the library already checks these paths automatically:
+- `C:\Program Files (x86)\Screaming Frog SEO Spider\jre`
+- `C:\Program Files\Screaming Frog SEO Spider\jre`
+
+Otherwise, install a JRE or JDK and set `JAVA_HOME`:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+```
+
+Derby jars are bundled with `screamingfrog` (Apache Derby 10.17.1.0), so you do not need to install Derby separately.

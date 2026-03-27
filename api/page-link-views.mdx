@@ -1,0 +1,330 @@
+---
+title: 'Page and link views'
+description: 'PageView, ProjectedPageView, LinkView, ProjectedLinkView, and CrawlSection — first-class sitewide views for pages and links.'
+---
+
+These view types provide ergonomic access to sitewide page and link data without needing to remember tab names. All of them support filtering, searching, counting, collecting, and DataFrame export.
+
+<Tip>
+  Use `crawl.pages()` and `crawl.links()` when you want typed sitewide access. Use `crawl.section("/blog")` to scope any of those queries to a URL prefix.
+</Tip>
+
+## PageView
+
+Returned by `crawl.pages()`. Represents all internal pages in the crawl.
+
+### Obtaining a view
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+view = crawl.pages()
+```
+
+### Methods
+
+#### filter
+
+```python
+filter(**kwargs) -> PageView
+```
+
+Returns a filtered `PageView`. Accepts column names or snake_case equivalents as keyword arguments.
+
+```python
+pages_404 = crawl.pages().filter(status_code=404).collect()
+```
+
+#### select
+
+```python
+select(*fields) -> ProjectedPageView
+```
+
+Projects the view down to a subset of named fields. Returns a `ProjectedPageView`.
+
+```python
+lightweight = crawl.pages().select("Address", "Status Code", "Title 1").collect()
+```
+
+#### search
+
+```python
+search(term, fields=None, case_sensitive=False) -> SearchRowView
+```
+
+Searches for `term` across the specified fields (or all text fields).
+
+#### count
+
+```python
+count() -> int
+```
+
+#### collect
+
+```python
+collect() -> list[dict[str, Any]]
+```
+
+#### first
+
+```python
+first() -> dict[str, Any] | None
+```
+
+#### to_pandas / to_polars
+
+```python
+to_pandas()
+to_polars()
+```
+
+Require `pandas` / `polars` to be installed.
+
+#### Iteration
+
+```python
+for row in crawl.pages().filter(status_code=404):
+    print(row["Address"])
+```
+
+---
+
+## ProjectedPageView
+
+Returned by `crawl.pages().select(...)`. Represents a column-projected subset of the sitewide page view. Shares the same terminal methods as `PageView` but does not expose `select()` again.
+
+### Obtaining a view
+
+```python
+view = crawl.pages().select("Address", "Status Code", "Title 1")
+```
+
+### Methods
+
+```python
+filter(**kwargs) -> ProjectedPageView
+search(term, fields=None, case_sensitive=False) -> SearchRowView
+count() -> int
+collect() -> list[dict[str, Any]]
+first() -> dict[str, Any] | None
+to_pandas()
+to_polars()
+```
+
+```python
+# Narrow projection with a filter
+rows = (
+    crawl.pages()
+    .select("Address", "Status Code", "Title 1")
+    .filter(status_code=404)
+    .collect()
+)
+```
+
+<Note>
+  `crawl.pages().select(...)` uses a shared `internal_common` helper relation or the prewarmed Derby source backend on cold DuckDB caches, avoiding full `internal_all` materialization for lightweight workflows.
+</Note>
+
+---
+
+## LinkView
+
+Returned by `crawl.links("in")` or `crawl.links("out")`. Represents sitewide inlinks or outlinks.
+
+### Obtaining a view
+
+```python
+inlinks  = crawl.links("in")
+outlinks = crawl.links("out")  # direction defaults to "out"
+```
+
+### Methods
+
+#### filter
+
+```python
+filter(**kwargs) -> LinkView
+```
+
+```python
+nofollow_inlinks = crawl.links("in").filter(rel="nofollow").collect()
+broken_inlinks   = crawl.links("in").filter(status_code=404).collect()
+```
+
+#### select
+
+```python
+select(*fields) -> ProjectedLinkView
+```
+
+Projects the link view to a subset of fields. Returns a `ProjectedLinkView`.
+
+```python
+view = crawl.links("in").select("Source", "Address", "Status Code")
+```
+
+#### search
+
+```python
+search(term, fields=None, case_sensitive=False) -> SearchRowView
+```
+
+```python
+nofollow_links = crawl.links("in").search("nofollow", fields=["Follow"]).collect()
+```
+
+#### count
+
+```python
+count() -> int
+```
+
+#### collect
+
+```python
+collect() -> list[dict[str, Any]]
+```
+
+#### first
+
+```python
+first() -> dict[str, Any] | None
+```
+
+#### to_pandas / to_polars
+
+```python
+to_pandas()
+to_polars()
+```
+
+#### Iteration
+
+```python
+for row in crawl.links("in").filter(status_code=404):
+    print(row["Source"], "->", row["Address"])
+```
+
+---
+
+## ProjectedLinkView
+
+Returned by `crawl.links(...).select(...)`. Supports the same terminal methods as `LinkView` without a further `select()` call.
+
+### Obtaining a view
+
+```python
+view = crawl.links("in").select("Source", "Address", "Status Code")
+```
+
+### Methods
+
+```python
+filter(**kwargs) -> ProjectedLinkView
+search(term, fields=None, case_sensitive=False) -> SearchRowView
+count() -> int
+collect() -> list[dict[str, Any]]
+first() -> dict[str, Any] | None
+to_pandas()
+to_polars()
+```
+
+```python
+broken_inlinks = (
+    crawl.links("in")
+    .select("Source", "Address", "Status Code")
+    .filter(status_code=404)
+    .collect()
+)
+```
+
+<Note>
+  `crawl.links(...).select(...)` uses a shared `links_core` helper relation on cold DuckDB caches, so lightweight link queries avoid materializing the full `all_inlinks` / `all_outlinks` tables.
+</Note>
+
+---
+
+## CrawlSection
+
+Returned by `crawl.section(prefix)`. Scopes page and link views to a URL prefix. The prefix can be a path (`/blog`) or a full URL prefix (`https://example.com/blog`).
+
+### Obtaining a section
+
+```python
+blog = crawl.section("/blog")
+```
+
+### Methods
+
+#### pages
+
+```python
+pages() -> ScopedRowView
+```
+
+Returns a scoped page view for URLs under the prefix.
+
+```python
+blog_pages = crawl.section("/blog").pages().collect()
+```
+
+#### links
+
+```python
+links(direction="out") -> ScopedRowView
+```
+
+Returns a scoped link view for links whose source URL is under the prefix.
+
+<ParamField body="direction" type="str" default="out">
+  Link direction: `"in"` for inlinks, `"out"` for outlinks.
+</ParamField>
+
+```python
+blog_outlinks = crawl.section("/blog").links("out").collect()
+blog_inlinks  = crawl.section("/blog").links("in").collect()
+```
+
+#### tab
+
+```python
+tab(name, fields=None) -> ScopedRowView
+```
+
+Returns rows from any named tab scoped to URLs under the prefix.
+
+<ParamField body="name" type="str" required>
+  Tab name (same normalization as `crawl.tab()`).
+</ParamField>
+
+<ParamField body="fields" type="list[str] | None" default="None">
+  Subset of fields to include. Returns all fields when `None`.
+</ParamField>
+
+```python
+blog_inlinks_tab = crawl.section("/blog").tab("all_inlinks").collect()
+```
+
+## Complete example
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+
+# Page views
+pages_404     = crawl.pages().filter(status_code=404).collect()
+lightweight   = crawl.pages().select("Address", "Status Code", "Title 1").collect()
+
+# Link views
+broken_inlinks   = crawl.links("in").select("Source", "Address", "Status Code").filter(status_code=404).collect()
+nofollow_inlinks = crawl.links("in").filter(rel="nofollow").collect()
+
+# Section-scoped queries
+blog_pages    = crawl.section("/blog").pages().collect()
+blog_outlinks = crawl.section("/blog").links("out").collect()
+blog_inlinks  = crawl.section("/blog").tab("all_inlinks").collect()
+```

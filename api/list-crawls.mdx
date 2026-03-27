@@ -1,0 +1,121 @@
+---
+title: "list_crawls"
+description: "Enumerate DB-mode crawls in the Screaming Frog ProjectInstanceData directory without opening Derby or starting a Java runtime."
+---
+
+```python
+from screamingfrog import list_crawls
+```
+
+## `list_crawls`
+
+Scan the local Screaming Frog `ProjectInstanceData` directory and return metadata for every DB-mode crawl found, sorted by modification time with the most recent first.
+
+```python
+list_crawls(project_root: str | Path | None = None) -> list[CrawlInfo]
+```
+
+This function reads only the lightweight `DbSeoSpiderFileKey` and `DbSeoSpiderFileKeyDynamic` property files inside each crawl folder. It does not open Derby or start a Java process.
+
+<ParamField path="project_root" type="string">
+  Override the `ProjectInstanceData` root directory. When `None`, the function resolves the standard Screaming Frog data path for the current platform.
+</ParamField>
+
+```python
+from screamingfrog import list_crawls
+
+for info in list_crawls():
+    print(info.db_id, info.url, info.urls_crawled, info.modified)
+```
+
+---
+
+## `CrawlInfo`
+
+Frozen dataclass returned by `list_crawls`. Contains lightweight metadata read directly from the crawl folder without opening Derby.
+
+```python
+@dataclass(frozen=True)
+class CrawlInfo:
+    db_id: str
+    url: str
+    urls_crawled: int
+    percent_complete: float
+    modified: datetime
+    path: Path
+```
+
+<ResponseField name="db_id" type="string" required>
+  UUID folder name used as the crawl identifier. Pass this to `Crawl.load(db_id, source_type="db_id")` or `Crawl.from_db_id(db_id)` to open the crawl.
+</ResponseField>
+
+<ResponseField name="url" type="string" required>
+  Start URL of the crawl as stored in `DbSeoSpiderFileKey`.
+</ResponseField>
+
+<ResponseField name="urls_crawled" type="number" required>
+  Total number of URLs crawled, read from `DbSeoSpiderFileKeyDynamic`.
+</ResponseField>
+
+<ResponseField name="percent_complete" type="number" required>
+  Crawl completion percentage (0–100), read from `DbSeoSpiderFileKeyDynamic`.
+</ResponseField>
+
+<ResponseField name="modified" type="datetime" required>
+  Last modified timestamp in UTC, derived from the `modifiedTime` field in `DbSeoSpiderFileKeyDynamic`.
+</ResponseField>
+
+<ResponseField name="path" type="Path" required>
+  Absolute `pathlib.Path` to the crawl folder inside `ProjectInstanceData`.
+</ResponseField>
+
+---
+
+## Examples
+
+### List all crawls
+
+```python
+from screamingfrog import list_crawls
+
+crawls = list_crawls()
+for info in crawls:
+    print(f"{info.url}  ({info.urls_crawled:,} URLs)  [{info.db_id}]")
+```
+
+### Load the most recent crawl
+
+```python
+from screamingfrog import Crawl, list_crawls
+
+latest = list_crawls()[0]
+crawl = Crawl.load(latest.db_id, source_type="db_id")
+print(crawl.summary())
+```
+
+### Filter crawls by URL
+
+```python
+from screamingfrog import list_crawls
+
+example_crawls = [
+    info for info in list_crawls()
+    if "example.com" in info.url
+]
+
+for info in example_crawls:
+    print(info.db_id, info.modified)
+```
+
+### Use a custom project root
+
+```python
+from screamingfrog import list_crawls
+
+crawls = list_crawls(project_root="/data/screaming-frog/ProjectInstanceData")
+print(len(crawls), "crawls found")
+```
+
+<Note>
+  `list_crawls()` reads only property files and does not start a Java process. It is safe to call frequently or in scripts that do not need full crawl access.
+</Note>

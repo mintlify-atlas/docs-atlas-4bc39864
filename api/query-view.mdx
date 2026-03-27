@@ -1,0 +1,267 @@
+---
+title: 'QueryView'
+description: 'Chainable SQL query builder returned by crawl.query(). Supports SELECT, WHERE, GROUP BY, ORDER BY, and LIMIT clauses.'
+---
+
+`QueryView` is returned by `crawl.query(schema, table)`. It provides a chainable API for building SQL queries against the underlying database engine without writing full query strings.
+
+<Warning>
+  `crawl.query()` requires a database backend. It is supported by Derby, SQLite, and DuckDB backends. CSV/CLI export backends do not support SQL or query execution.
+</Warning>
+
+## Obtaining a view
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider", csv_fallback=False)
+view = crawl.query("APP", "URLS")
+```
+
+<ParamField body="schema" type="str" required>
+  Database schema name (e.g. `"APP"`).
+</ParamField>
+
+<ParamField body="table" type="str" required>
+  Table name within the schema (e.g. `"URLS"`).
+</ParamField>
+
+## Builder methods
+
+All builder methods return a new `QueryView` and can be chained in any order before calling a terminal method.
+
+### select
+
+```python
+select(*columns) -> QueryView
+```
+
+Specifies the columns to include in the query. Pass each column name as a separate argument.
+
+<ParamField body="*columns" type="str">
+  Column names to select.
+</ParamField>
+
+```python
+view = crawl.query("APP", "URLS").select("ENCODED_URL", "RESPONSE_CODE", "TITLE_1")
+```
+
+---
+
+### where
+
+```python
+where(sql_fragment, *params) -> QueryView
+```
+
+Adds a `WHERE` condition. Use `?` as a positional placeholder for parameterized values.
+
+<ParamField body="sql_fragment" type="str" required>
+  SQL expression for the `WHERE` clause. Use `?` for parameters.
+</ParamField>
+
+<ParamField body="*params" type="Any">
+  Values that replace each `?` placeholder in order.
+</ParamField>
+
+```python
+view = crawl.query("APP", "URLS").where("RESPONSE_CODE >= ?", 400)
+```
+
+---
+
+### group_by
+
+```python
+group_by(*columns) -> QueryView
+```
+
+Adds a `GROUP BY` clause.
+
+<ParamField body="*columns" type="str">
+  Column names to group by.
+</ParamField>
+
+```python
+view = crawl.query("APP", "URLS").select("RESPONSE_CODE").group_by("RESPONSE_CODE")
+```
+
+---
+
+### having
+
+```python
+having(sql_fragment, *params) -> QueryView
+```
+
+Adds a `HAVING` condition. Use `?` as a positional placeholder.
+
+<ParamField body="sql_fragment" type="str" required>
+  SQL expression for the `HAVING` clause.
+</ParamField>
+
+<ParamField body="*params" type="Any">
+  Values that replace each `?` placeholder in order.
+</ParamField>
+
+```python
+view = (
+    crawl.query("APP", "URLS")
+    .select("RESPONSE_CODE")
+    .group_by("RESPONSE_CODE")
+    .having("COUNT(*) > ?", 10)
+)
+```
+
+---
+
+### order_by
+
+```python
+order_by(*columns) -> QueryView
+```
+
+Adds an `ORDER BY` clause. Include `ASC` or `DESC` in the column string.
+
+<ParamField body="*columns" type="str">
+  Column expressions for ordering (e.g. `"RESPONSE_CODE DESC"`).
+</ParamField>
+
+```python
+view = crawl.query("APP", "URLS").order_by("RESPONSE_CODE DESC", "ENCODED_URL ASC")
+```
+
+---
+
+### limit
+
+```python
+limit(n) -> QueryView
+```
+
+Limits the result set to `n` rows.
+
+<ParamField body="n" type="int" required>
+  Maximum number of rows to return.
+</ParamField>
+
+```python
+view = crawl.query("APP", "URLS").limit(100)
+```
+
+## Terminal methods
+
+Terminal methods execute the query and return results. Call one after all builder methods are chained.
+
+### collect
+
+```python
+collect() -> list[dict[str, Any]]
+```
+
+Executes the query and returns all matching rows as a list of dictionaries.
+
+```python
+rows = crawl.query("APP", "URLS").where("RESPONSE_CODE >= ?", 400).collect()
+for row in rows:
+    print(row["ENCODED_URL"], row["RESPONSE_CODE"])
+```
+
+---
+
+### first
+
+```python
+first() -> dict[str, Any] | None
+```
+
+Executes the query and returns the first matching row as a dictionary, or `None` if there are no results.
+
+```python
+row = crawl.query("APP", "URLS").where("RESPONSE_CODE = ?", 404).first()
+```
+
+---
+
+### to_pandas
+
+```python
+to_pandas()
+```
+
+Executes the query and returns a `pandas.DataFrame`. Requires `pandas`.
+
+```python
+df = crawl.query("APP", "URLS").where("RESPONSE_CODE >= ?", 400).to_pandas()
+```
+
+---
+
+### to_polars
+
+```python
+to_polars()
+```
+
+Executes the query and returns a `polars.DataFrame`. Requires `polars`.
+
+```python
+df = crawl.query("APP", "URLS").where("RESPONSE_CODE >= ?", 400).to_polars()
+```
+
+---
+
+### to_sql
+
+```python
+to_sql() -> tuple[str, list[Any]]
+```
+
+Returns the generated SQL string and its parameter list without executing the query. Useful for debugging or passing the query to another tool.
+
+```python
+sql, params = (
+    crawl.query("APP", "URLS")
+    .select("ENCODED_URL", "RESPONSE_CODE")
+    .where("RESPONSE_CODE >= ?", 400)
+    .to_sql()
+)
+print(sql)
+print(params)
+```
+
+## Chained example
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider", csv_fallback=False)
+
+rows = (
+    crawl.query("APP", "URLS")
+    .select("ENCODED_URL", "RESPONSE_CODE", "TITLE_1")
+    .where("RESPONSE_CODE >= ?", 400)
+    .order_by("RESPONSE_CODE DESC", "ENCODED_URL ASC")
+    .limit(100)
+    .collect()
+)
+
+for row in rows:
+    print(row["RESPONSE_CODE"], row["ENCODED_URL"])
+```
+
+## Escape hatches
+
+If you need raw SQL without the builder, use `crawl.sql()` directly:
+
+```python
+for row in crawl.sql(
+    "SELECT ENCODED_URL, RESPONSE_CODE FROM APP.URLS WHERE RESPONSE_CODE >= ?",
+    [400],
+):
+    print(row)
+```
+
+<Note>
+  Raw column names (`ENCODED_URL`, `RESPONSE_CODE`, etc.) may vary by Screaming Frog version. Use `crawl.raw("APP.URLS")` to inspect available columns for a table.
+</Note>

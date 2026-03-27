@@ -1,0 +1,90 @@
+---
+title: ".seospider conversion"
+description: "Convert raw .seospider crawl files into DB-backed or CSV-backed workflows using the Screaming Frog CLI."
+---
+
+A `.seospider` file is a raw Screaming Frog save file. Unlike `.dbseospider` files, it is not a ready-to-query Derby database — it first needs to be loaded by the Screaming Frog CLI to produce a DB crawl.
+
+<Warning>
+`.seospider` conversion requires a local Screaming Frog CLI install. If the CLI is not available, use a `.dbseospider` file or a CSV export directory instead.
+</Warning>
+
+## Default load (DB + DuckDB-backed)
+
+Passing a `.seospider` path to `Crawl.load` triggers a full conversion: the CLI loads the crawl, creates a Derby DB store, and the library auto-promotes it to DuckDB-backed analysis.
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.seospider")
+```
+
+The library also writes a `.dbseospider` sidecar file next to the crawl so subsequent loads skip the CLI conversion step.
+
+## Use CSV mode instead
+
+If you only need CSV exports and don't want a full DB conversion, set `seospider_backend="csv"`:
+
+```python
+crawl = Crawl.load(
+    "./crawl.seospider",
+    seospider_backend="csv",
+    export_dir="./exports_from_seospider",
+    export_tabs=["Internal:All", "External:All", "Response Codes:All"],
+)
+```
+
+For the widest possible CSV coverage, use `export_profile="kitchen_sink"`:
+
+```python
+crawl = Crawl.load(
+    "./crawl.seospider",
+    seospider_backend="csv",
+    export_dir="./exports_kitchen",
+    export_profile="kitchen_sink",
+)
+```
+
+## Control .dbseospider materialization
+
+By default, the conversion writes a `.dbseospider` sidecar file next to the crawl. Set `materialize_dbseospider=False` to skip this and load Derby directly from `ProjectInstanceData`:
+
+```python
+crawl = Crawl.load("./crawl.seospider", materialize_dbseospider=False)
+```
+
+This is useful when disk space is limited or when you plan to discard the sidecar after loading.
+
+## ensure_db_mode
+
+Some `.seospider` files may have been saved with `storage.mode` set to a non-DB value. By default, the library patches `spider.config` to force `storage.mode=DB` before running the CLI conversion. Set `ensure_db_mode=False` to skip this patch:
+
+```python
+crawl = Crawl.load("./crawl.seospider", ensure_db_mode=False)
+```
+
+<Note>
+Skipping `ensure_db_mode` may cause the conversion to fail if the crawl was saved in list or memory mode.
+</Note>
+
+## SCREAMINGFROG_CLI environment variable
+
+If the Screaming Frog CLI executable is not in a standard install path, set `SCREAMINGFROG_CLI` to its absolute path:
+
+```bash
+export SCREAMINGFROG_CLI="/opt/screaming-frog/ScreamingFrogSEOSpiderCli"
+```
+
+On Windows:
+
+```powershell
+$env:SCREAMINGFROG_CLI = "C:\Program Files (x86)\Screaming Frog SEO Spider\ScreamingFrogSEOSpiderCli.exe"
+```
+
+## Backend options summary
+
+| `seospider_backend` | What happens | SQL access |
+|---|---|---|
+| `"duckdb"` (default) | CLI loads crawl → Derby DB → DuckDB cache | Yes |
+| `"derby"` | CLI loads crawl → Derby DB (no DuckDB) | Yes |
+| `"csv"` | CLI exports tabs → CSV directory | No |

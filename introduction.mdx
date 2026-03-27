@@ -1,0 +1,72 @@
+---
+title: "Introduction"
+description: "A Python library for querying Screaming Frog SEO Spider crawl data without manual exports — in public alpha."
+keywords: ["screaming frog", "seo", "python", "crawl", "api", "dbseospider", "duckdb"]
+---
+
+`screamingfrog` is a Python library for working with [Screaming Frog SEO Spider](https://www.screamingfrog.co.uk/seo-spider/) crawl data programmatically. It lets you load crawl data directly from `.dbseospider` files, DuckDB caches, CSV export folders, or the Screaming Frog CLI — then query, filter, audit, and diff at scale without touching the GUI.
+
+<Note>
+  The library is in **public alpha**. The API is stabilizing but may change between releases. See [Known limitations](#known-limitations) below.
+</Note>
+
+## Supported crawl sources
+
+The library can load crawl data from four source types:
+
+| Source | Description |
+|--------|-------------|
+| CSV export folder | Directory of `.csv` files exported from the Screaming Frog GUI or CLI |
+| `.dbseospider` | Derby-backed crawl archive — the recommended source for full tab coverage |
+| DuckDB cache (`.duckdb`) | Fast analytics layer, auto-generated from Derby sources |
+| `.seospider` | Native Screaming Frog crawl file, converted to DB mode via the CLI |
+
+A SQLite `.db` backend is also supported for a limited set of high-value tabs.
+
+## Key capabilities
+
+- **Query any GUI tab without exporting** — 601 of 628 Screaming Frog tabs are mapped directly to Derby SQL
+- **15,490 of 15,589 fields mapped** across all tab families
+- **Typed page and link views** — `crawl.pages()`, `crawl.links("in")`, `crawl.section("/blog")`
+- **Audit helpers** — broken links, title/meta issues, indexability, redirect chains, hreflang, canonicals, security
+- **Crawl diff** — compare two crawls to surface status, title, redirect, and content changes
+- **DuckDB analytics cache** — export Derby data once, query repeatedly at high speed
+- **Raw SQL escape hatches** — direct Derby/SQLite access when mappings are incomplete
+- **CLI wrapper** — start crawls, export tabs, and package `.dbseospider` files from Python
+- **Config patching** — modify `.seospiderconfig` files to set custom searches, extractions, and crawl settings
+
+## Alpha status
+
+As of the current release:
+
+- `601 / 628` tabs fully mapped
+- `15,490 / 15,589` fields mapped
+- `195` tests passing (`2` skipped for live/optional coverage)
+
+## Known limitations
+
+<AccordionGroup>
+  <Accordion title="Pixel-width filters not implemented">
+    Title and meta description pixel-width filters are not implemented yet. Use length-based filters as an alternative.
+  </Accordion>
+  <Accordion title="Hreflang edge cases">
+    Some hreflang edge cases do not have exact Derby parity. Specifically, `incorrect language-code` cases may not match GUI output exactly.
+  </Accordion>
+  <Accordion title=".seospider conversion requires SF CLI">
+    Loading `.seospider` files requires a local Screaming Frog CLI install. Set `SCREAMINGFROG_CLI` if the executable is not on your `PATH`. See [Installation](/installation#environment-variables) for details.
+  </Accordion>
+  <Accordion title="SQLite backend has limited tab coverage">
+    The SQLite backend supports only a small set of high-value tabs (response codes, titles, meta description, `internal_all`). For full tab coverage, use Derby or CSV exports.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Load a crawl and run your first query in under five minutes.
+  </Card>
+  <Card title="Loading crawls" icon="database" href="/loading/overview">
+    Understand all loader options and when to use each source type.
+  </Card>
+</CardGroup>

@@ -1,0 +1,153 @@
+---
+title: "Tabs and filters"
+description: "Access any of the 628 mapped export tabs, apply column or GUI filters, and inspect tab metadata."
+---
+
+`crawl.tab(name)` gives you access to any Screaming Frog export surface by name. Use `crawl.tabs` to list what is available for the loaded crawl.
+
+## Listing available tabs
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./exports")
+
+print(crawl.tabs)
+# ['internal_all', 'response_codes_all', 'page_titles_all', ...]
+```
+
+---
+
+## Accessing a tab
+
+Pass a tab name in snake_case or as a display name. The extension is optional.
+
+```python
+# By normalized name (snake_case)
+for row in crawl.tab("response_codes_all"):
+    print(row["Address"], row["Status Code"])
+
+# Extension optional
+for row in crawl.tab("internal_all"):
+    print(row["Address"])
+```
+
+### Tab name normalization
+
+Display names like `"Page Titles"` are normalized to `page_titles_all.csv` internally. You can use either form:
+
+```python
+# These are equivalent
+crawl.tab("Page Titles")
+crawl.tab("page_titles_all")
+crawl.tab("page_titles")
+```
+
+<Note>
+601 of 628 tabs are currently mapped. The CSV backend exposes any `*.csv` file present in your export folder. The Derby backend uses `schemas/mapping.json` (or the path set by `SCREAMINGFROG_MAPPING`).
+</Note>
+
+---
+
+## Filtering a tab
+
+### Column filters
+
+Filter using column names or their snake_case equivalents:
+
+```python
+# Filter by status code on internal_all
+for row in crawl.tab("internal_all").filter(status_code="404"):
+    print(row["Address"])
+
+# Filter using the display name
+for row in crawl.tab("response_codes_all").filter(status_code=301):
+    print(row["Address"], row["Redirect URL"])
+```
+
+### GUI filters
+
+Apply a named GUI filter using the `gui=` shortcut. This mirrors filter names shown in the Screaming Frog interface.
+
+```python
+# Pages with missing titles
+for row in crawl.tab("page_titles").filter(gui="Missing"):
+    print(row["Address"], row["Title 1"])
+
+# Pages with duplicate titles
+for row in crawl.tab("page_titles").filter(gui="Duplicate"):
+    print(row["Address"])
+```
+
+<Tip>
+Use `crawl.tab_filters(name)` to list all available GUI filter names for a tab before applying one.
+</Tip>
+
+<Warning>
+For exact GUI filter behavior, use CSV exports (e.g., `export_profile="kitchen_sink"`). Derby supports most filters natively, but some edge cases may differ from the SF UI output.
+</Warning>
+
+---
+
+## `TabView` method summary
+
+| Method | Returns | Description |
+|---|---|---|
+| `.filter(**kwargs)` | `TabView` | Filter by column value or `gui="..."` |
+| `.search(term, fields, case_sensitive)` | `SearchRowView` | Full-text search within the tab |
+| `.count()` | `int` | Row count without fetching data |
+| `.collect()` | `list[dict]` | Fetch all matching rows |
+| `.first()` | `dict \| None` | Fetch the first matching row |
+| `.to_pandas()` | `DataFrame` | Export to pandas (optional dep) |
+| `.to_polars()` | `DataFrame` | Export to polars (optional dep) |
+
+---
+
+## Tab metadata helpers
+
+Three helpers let you inspect a tab before querying it.
+
+### List GUI filter names
+
+```python
+print(crawl.tab_filters("Page Titles"))
+# ['All', 'Missing', 'Duplicate', 'Over 60 Characters', 'Below 30 Characters', ...]
+```
+
+### Inspect columns
+
+```python
+print(crawl.tab_columns("page_titles"))
+# ['Address', 'Title 1', 'Title 1 Length', 'Title 1 Pixel Width', ...]
+```
+
+### Get both at once
+
+`describe_tab` returns a dict with both `columns` and `filters`:
+
+```python
+info = crawl.describe_tab("page_titles")
+print(info)
+# {'columns': ['Address', 'Title 1', ...], 'filters': ['All', 'Missing', ...]}
+```
+
+---
+
+## Backend differences
+
+The available tabs and filter support depend on which backend the crawl was loaded with.
+
+<AccordionGroup>
+  <Accordion title="CSV backend">
+    Exposes any `*.csv` file present in the export folder. GUI filters require the matching filtered CSV export to exist. Use `export_profile="kitchen_sink"` for the broadest filter coverage.
+  </Accordion>
+  <Accordion title="Derby backend (.dbseospider)">
+    Exposes all tabs mapped in `schemas/mapping.json`. 601 of 628 tabs are currently mapped. Derby natively supports most GUI filters including computed fields like `Indexability`. A hybrid Derby+CSV fallback is enabled by default and will export missing tabs on demand.
+  </Accordion>
+  <Accordion title="SQLite backend">
+    Supports only a small set of high-value tabs: response codes, titles, meta description, and `internal_all`.
+  </Accordion>
+  <Accordion title="DuckDB backend">
+    Backed by a DuckDB analytics cache. Generic `crawl.tab()` calls fall back to the prewarmed source backend when a tab is not cached yet, so first-use tab access does not force a full DuckDB export round-trip.
+  </Accordion>
+</AccordionGroup>

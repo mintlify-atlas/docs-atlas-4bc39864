@@ -1,0 +1,355 @@
+---
+title: "Data models"
+description: "Frozen dataclasses returned by the screamingfrog API: InternalPage, Link, CrawlDiff, and the change-type models StatusChange, TitleChange, RedirectChange, and FieldChange."
+keywords: ["InternalPage", "Link", "CrawlDiff", "StatusChange", "TitleChange", "RedirectChange", "FieldChange", "crawl diff", "data models"]
+---
+
+All model classes in this page are frozen dataclasses. Their instances are immutable and hashable.
+
+## InternalPage
+
+Represents a single row from the Internal tab or table. Returned by `crawl.internal.collect()`, `crawl.internal.first()`, and iteration over `crawl.internal`.
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+
+for page in crawl.internal.filter(status_code=404):
+    print(page.address, page.status_code)
+    print(page.data.get("Title 1"))
+```
+
+### Fields
+
+<ResponseField name="address" type="string" required>
+  The full URL of the page.
+</ResponseField>
+
+<ResponseField name="status_code" type="int | None">
+  HTTP status code, e.g. `200`, `301`, `404`. `None` if not available.
+</ResponseField>
+
+<ResponseField name="id" type="int | None">
+  Internal row ID from the Derby or SQLite store. `None` for CSV-backed crawls.
+</ResponseField>
+
+<ResponseField name="data" type="dict[str, Any]">
+  Full row data as a dict. Keys match the column names from the source (CSV header names, Derby mapped field names, or raw column names). Access additional fields such as `"Title 1"`, `"Indexability"`, `"Meta Description 1"`, and `"Word Count"` through this dict.
+</ResponseField>
+
+### Class methods
+
+#### `from_csv_row`
+
+```python
+InternalPage.from_csv_row(row: Mapping[str, Any]) -> InternalPage
+```
+
+Construct an `InternalPage` from a CSV row dict. Equivalent to `from_data(row)`.
+
+<ParamField path="row" type="Mapping[str, Any]" required>
+  A dict-like mapping with CSV header keys.
+</ParamField>
+
+---
+
+#### `from_db_row`
+
+```python
+InternalPage.from_db_row(
+    columns: list[str],
+    values: tuple[Any, ...],
+) -> InternalPage
+```
+
+Construct an `InternalPage` from a pair of column name and value sequences, as returned by Derby or SQLite cursor methods.
+
+<ParamField path="columns" type="list[str]" required>
+  Ordered list of column names.
+</ParamField>
+
+<ParamField path="values" type="tuple[Any, ...]" required>
+  Corresponding column values in the same order.
+</ParamField>
+
+---
+
+#### `from_data`
+
+```python
+InternalPage.from_data(
+    data: Mapping[str, Any],
+    *,
+    copy_data: bool = True,
+) -> InternalPage
+```
+
+Construct an `InternalPage` from an arbitrary mapping. The constructor normalises `address` and `status_code` from a variety of key aliases (`"Address"`, `"address"`, `"ENCODED_URL"`, etc.).
+
+<ParamField path="data" type="Mapping[str, Any]" required>
+  Source data mapping.
+</ParamField>
+
+<ParamField path="copy_data" type="boolean" default="true">
+  When `True`, a shallow copy of `data` is stored. Set to `False` to avoid the copy when you own the dict and will not mutate it.
+</ParamField>
+
+---
+
+## Link
+
+Generic link row for inlinks and outlinks. Returned by `crawl.inlinks(url)`, `crawl.outlinks(url)`, and iteration over `crawl.links(...)` when the backend yields `Link` objects.
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+
+for link in crawl.inlinks("https://example.com/page"):
+    if link.data.get("NoFollow"):
+        print(link.source, "->", link.destination, link.data.get("Rel"))
+```
+
+### Fields
+
+<ResponseField name="source" type="string | None">
+  URL of the linking page.
+</ResponseField>
+
+<ResponseField name="destination" type="string | None">
+  URL of the linked page.
+</ResponseField>
+
+<ResponseField name="anchor_text" type="string | None">
+  Anchor text of the link. Mapped from the `"Anchor"` column.
+</ResponseField>
+
+<ResponseField name="data" type="dict[str, Any]">
+  Full row data. Includes all available link fields such as `"Follow"`, `"Rel"`, `"NoFollow"`, `"Alt Text"`, `"Link Path"`, and `"Link Position"`.
+</ResponseField>
+
+### Class methods
+
+#### `from_row`
+
+```python
+Link.from_row(row: Mapping[str, Any]) -> Link
+```
+
+Construct a `Link` from a row dict, mapping `"Source"`, `"Destination"`, and `"Anchor"` keys to the typed fields.
+
+<ParamField path="row" type="Mapping[str, Any]" required>
+  Row dict with link column names as keys.
+</ParamField>
+
+---
+
+## CrawlDiff
+
+Holds the result of comparing two crawls with `crawl.compare(other)`. All properties are frozen lists.
+
+```python
+from screamingfrog import Crawl
+
+old = Crawl.load("./crawl-2024-01.dbseospider")
+new = Crawl.load("./crawl-2024-02.dbseospider")
+
+diff = new.compare(old)
+
+print(diff.summary())
+
+for change in diff.status_changes[:5]:
+    print(change.url, change.old_status, "->", change.new_status)
+```
+
+### Fields
+
+<ResponseField name="added_pages" type="list[str]">
+  URLs that appear in the new crawl but not in the old crawl.
+</ResponseField>
+
+<ResponseField name="removed_pages" type="list[str]">
+  URLs that appeared in the old crawl but are missing from the new crawl.
+</ResponseField>
+
+<ResponseField name="status_changes" type="list[StatusChange]">
+  Pages where the HTTP status code changed between crawls.
+</ResponseField>
+
+<ResponseField name="title_changes" type="list[TitleChange]">
+  Pages where the title changed between crawls. Compares `"Title 1"` by default; override with `compare(..., title_fields=[...])`.
+</ResponseField>
+
+<ResponseField name="redirect_changes" type="list[RedirectChange]">
+  Pages where the redirect target or redirect type changed.
+</ResponseField>
+
+<ResponseField name="field_changes" type="list[FieldChange]">
+  Changes to other tracked fields: canonical URL, canonical status, meta description, meta keywords, meta refresh, H1/H2/H3, word count, indexability, and robots directives. Override the tracked field groups with `compare(..., field_groups=[...])`.
+</ResponseField>
+
+### Methods
+
+#### `summary`
+
+```python
+summary() -> dict[str, int]
+```
+
+Return a flat dict of counts for each change category plus a `"total_changes"` key.
+
+```python
+print(diff.summary())
+# {
+#   "added_pages": 12,
+#   "removed_pages": 3,
+#   "status_changes": 7,
+#   "title_changes": 4,
+#   "redirect_changes": 2,
+#   "field_changes": 18,
+#   "total_changes": 46
+# }
+```
+
+---
+
+#### `to_rows`
+
+```python
+to_rows() -> list[dict[str, Any]]
+```
+
+Flatten all change buckets into a single list of dicts suitable for export or dataframe construction. Each row contains at minimum `"change_type"` and `"url"`.
+
+<ResponseField name="change_type" type="string">
+  One of `"added_page"`, `"removed_page"`, `"status_change"`, `"title_change"`, `"redirect_change"`, `"field_change"`.
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  The page URL.
+</ResponseField>
+
+<ResponseField name="field" type="string | None">
+  The field name that changed. Present for status, title, redirect, and field change types.
+</ResponseField>
+
+<ResponseField name="old_value" type="any">
+  Previous field value.
+</ResponseField>
+
+<ResponseField name="new_value" type="any">
+  New field value.
+</ResponseField>
+
+---
+
+#### `to_pandas`
+
+```python
+to_pandas() -> pandas.DataFrame
+```
+
+Return `to_rows()` as a `pandas.DataFrame`. Requires `pandas` to be installed.
+
+---
+
+#### `to_polars`
+
+```python
+to_polars() -> polars.DataFrame
+```
+
+Return `to_rows()` as a `polars.DataFrame`. Requires `polars` to be installed.
+
+---
+
+## StatusChange
+
+Frozen dataclass representing a page where the HTTP status code changed between two crawls.
+
+### Fields
+
+<ResponseField name="url" type="string" required>
+  The page URL.
+</ResponseField>
+
+<ResponseField name="old_status" type="int | None">
+  HTTP status code in the reference (older) crawl.
+</ResponseField>
+
+<ResponseField name="new_status" type="int | None">
+  HTTP status code in the current (newer) crawl.
+</ResponseField>
+
+---
+
+## TitleChange
+
+Frozen dataclass representing a page where the title changed.
+
+### Fields
+
+<ResponseField name="url" type="string" required>
+  The page URL.
+</ResponseField>
+
+<ResponseField name="old_title" type="string | None">
+  Title in the reference crawl.
+</ResponseField>
+
+<ResponseField name="new_title" type="string | None">
+  Title in the current crawl.
+</ResponseField>
+
+---
+
+## RedirectChange
+
+Frozen dataclass representing a page where the redirect target or redirect type changed.
+
+### Fields
+
+<ResponseField name="url" type="string" required>
+  The page URL.
+</ResponseField>
+
+<ResponseField name="old_target" type="string | None">
+  Redirect destination URL in the reference crawl.
+</ResponseField>
+
+<ResponseField name="new_target" type="string | None">
+  Redirect destination URL in the current crawl.
+</ResponseField>
+
+<ResponseField name="old_type" type="string | None">
+  Redirect type (e.g. `"301"`, `"302"`) in the reference crawl.
+</ResponseField>
+
+<ResponseField name="new_type" type="string | None">
+  Redirect type in the current crawl.
+</ResponseField>
+
+---
+
+## FieldChange
+
+Frozen dataclass representing a change to any tracked field other than status code, title, or redirect target.
+
+### Fields
+
+<ResponseField name="url" type="string" required>
+  The page URL.
+</ResponseField>
+
+<ResponseField name="field" type="string" required>
+  The name of the field that changed, e.g. `"Meta Description 1"`, `"H1-1"`, `"Indexability"`.
+</ResponseField>
+
+<ResponseField name="old_value" type="string | None">
+  Field value in the reference crawl.
+</ResponseField>
+
+<ResponseField name="new_value" type="string | None">
+  Field value in the current crawl.
+</ResponseField>

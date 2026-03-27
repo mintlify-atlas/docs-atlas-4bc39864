@@ -1,0 +1,273 @@
+---
+title: ".dbseospider packaging"
+description: "Pack, unpack, and convert .dbseospider crawl archives using the packaging helpers."
+---
+
+A `.dbseospider` file is a ZIP archive of a DB-mode crawl folder from Screaming Frog's `ProjectInstanceData` directory. The packaging helpers let you create, extract, and convert these archives so you can transfer, store, and load DB-mode crawls as single portable files.
+
+<Note>
+  Functions that invoke the CLI (`export_dbseospider_from_seospider`, `load_seospider_db_project`) require a local Screaming Frog SEO Spider installation. See [CLI wrapper](/cli/cli-wrapper) for path configuration.
+</Note>
+
+---
+
+## `pack_dbseospider`
+
+Package an internal DB crawl folder into a `.dbseospider` file.
+
+```python
+from screamingfrog import pack_dbseospider
+
+dbseospider = pack_dbseospider(
+    r"C:\Users\Antonio\.ScreamingFrogSEOSpider\ProjectInstanceData\<project_id>",
+    r"C:\Users\Antonio\my-crawl.dbseospider",
+)
+```
+
+**Signature:**
+
+```python
+pack_dbseospider(
+    project_dir: str | Path,
+    output_file: str | Path,
+) -> Path
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `project_dir` | `str \| Path` | Path to the DB crawl folder inside `ProjectInstanceData`. |
+| `output_file` | `str \| Path` | Destination `.dbseospider` file. The `.dbseospider` extension is added automatically if missing. |
+
+Returns the `Path` to the created archive.
+
+---
+
+## `pack_dbseospider_from_db_id`
+
+Package a DB-mode crawl by its UUID, without needing to know the full path.
+
+```python
+from screamingfrog import pack_dbseospider_from_db_id
+
+dbseospider = pack_dbseospider_from_db_id(
+    "7c356a1b-ea14-40f3-b504-36c3046432a2",
+    r"C:\Users\Antonio\my-crawl.dbseospider",
+)
+```
+
+**Signature:**
+
+```python
+pack_dbseospider_from_db_id(
+    db_id: str,
+    output_file: str | Path,
+    project_root: str | Path | None = None,
+) -> Path
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `db_id` | `str` | UUID of the DB crawl folder (the folder name inside `ProjectInstanceData`). |
+| `output_file` | `str \| Path` | Destination `.dbseospider` file. |
+| `project_root` | `str \| Path \| None` | Override the `ProjectInstanceData` directory. See [project root resolution](#project-root-resolution). |
+
+Returns the `Path` to the created archive.
+
+---
+
+## `unpack_dbseospider`
+
+Extract a `.dbseospider` archive into a directory.
+
+```python
+from screamingfrog import unpack_dbseospider
+
+unpack_dbseospider(
+    r"C:\Users\Antonio\my-crawl.dbseospider",
+    r"C:\Users\Antonio\unpacked_crawl",
+)
+```
+
+**Signature:**
+
+```python
+unpack_dbseospider(
+    dbseospider_file: str | Path,
+    output_dir: str | Path,
+) -> Path
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `dbseospider_file` | `str \| Path` | Path to the `.dbseospider` archive. |
+| `output_dir` | `str \| Path` | Directory to extract the contents into. Created if it does not exist. |
+
+Returns the `Path` to the output directory.
+
+---
+
+## `export_dbseospider_from_seospider`
+
+Convert a `.seospider` crawl file into a `.dbseospider` archive. This function runs the Screaming Frog CLI to load the crawl in DB mode, then packages the resulting DB folder.
+
+```python
+from screamingfrog import export_dbseospider_from_seospider
+
+dbseospider = export_dbseospider_from_seospider(
+    r"C:\Users\Antonio\schema-discovery\actionnetwork_crawl\crawl.seospider",
+    r"C:\Users\Antonio\actionnetwork.dbseospider",
+)
+```
+
+**Signature:**
+
+```python
+export_dbseospider_from_seospider(
+    crawl_path: str | Path,
+    output_file: str | Path,
+    *,
+    project_root: str | Path | None = None,
+    spider_config_path: str | Path | None = None,
+    cli_path: str | None = None,
+    export_dir: str | Path | None = None,
+    export_tabs: Iterable[str] | None = None,
+    bulk_exports: Iterable[str] | None = None,
+    save_reports: Iterable[str] | None = None,
+    export_format: str = "csv",
+    export_profile: str | None = None,
+    headless: bool = True,
+    overwrite: bool = True,
+    ensure_db_mode: bool = True,
+    cleanup_exports: bool = True,
+) -> Path
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `crawl_path` | `str \| Path` | — | Path to the source `.seospider` file. |
+| `output_file` | `str \| Path` | — | Destination `.dbseospider` file. |
+| `project_root` | `str \| Path \| None` | `None` | Override the `ProjectInstanceData` directory. |
+| `spider_config_path` | `str \| Path \| None` | `None` | Path to `spider.config`. Resolved automatically if not set. |
+| `cli_path` | `str \| None` | `None` | Override the CLI executable path. |
+| `export_dir` | `str \| Path \| None` | `None` | Directory for temporary CLI exports. A temp dir is used when `None`. |
+| `export_tabs` | `Iterable[str] \| None` | `None` | Tabs to export during the load step. Defaults to `["Internal:All"]`. |
+| `bulk_exports` | `Iterable[str] \| None` | `None` | Bulk exports to include. |
+| `save_reports` | `Iterable[str] \| None` | `None` | Reports to save. |
+| `export_format` | `str` | `"csv"` | Export file format. |
+| `export_profile` | `str \| None` | `None` | Named export profile, e.g. `"kitchen_sink"`. |
+| `headless` | `bool` | `True` | Run CLI without a GUI. |
+| `overwrite` | `bool` | `True` | Overwrite existing export files. |
+| `ensure_db_mode` | `bool` | `True` | Temporarily set `storage.mode=DB` in `spider.config` before loading. See note below. |
+| `cleanup_exports` | `bool` | `True` | Delete the temporary export directory after packaging. |
+
+Returns the `Path` to the created `.dbseospider` archive.
+
+<Warning>
+  When `ensure_db_mode=True` (the default), the function temporarily writes `storage.mode=DB` into `spider.config` for the duration of the CLI load, then restores the original value. Set `ensure_db_mode=False` only if you know the crawl was already saved in DB mode.
+</Warning>
+
+---
+
+## `load_seospider_db_project`
+
+Load a `.seospider` crawl via the CLI and return the path to the newly created DB crawl folder, without packaging it. Use this when you need direct access to the raw Derby folder before archiving.
+
+```python
+from screamingfrog.db.packaging import load_seospider_db_project
+
+project_dir = load_seospider_db_project(
+    "./crawl.seospider",
+    ensure_db_mode=True,
+)
+print(project_dir)  # path to the ProjectInstanceData/<uuid> folder
+```
+
+**Signature:**
+
+```python
+load_seospider_db_project(
+    crawl_path: str | Path,
+    *,
+    project_root: str | Path | None = None,
+    spider_config_path: str | Path | None = None,
+    cli_path: str | None = None,
+    export_dir: str | Path | None = None,
+    export_tabs: Iterable[str] | None = None,
+    bulk_exports: Iterable[str] | None = None,
+    save_reports: Iterable[str] | None = None,
+    export_format: str = "csv",
+    export_profile: str | None = None,
+    headless: bool = True,
+    overwrite: bool = True,
+    ensure_db_mode: bool = True,
+    cleanup_exports: bool = True,
+) -> Path
+```
+
+Accepts the same parameters as `export_dbseospider_from_seospider`, minus `output_file`. Returns the `Path` to the DB crawl folder inside `ProjectInstanceData`.
+
+---
+
+## Project root resolution
+
+Functions that look up DB crawl folders by ID or detect newly created crawl folders need to know where Screaming Frog stores its `ProjectInstanceData` directory.
+
+Resolution order:
+
+<Steps>
+  <Step title="Explicit argument">
+    Pass `project_root=...` to any function that accepts it.
+  </Step>
+  <Step title="SCREAMINGFROG_PROJECT_DIR env var">
+    Set `SCREAMINGFROG_PROJECT_DIR` to the full path of your `ProjectInstanceData` directory.
+
+    ```bash
+    export SCREAMINGFROG_PROJECT_DIR="/data/sf/ProjectInstanceData"
+    ```
+  </Step>
+  <Step title="APPDATA (Windows)">
+    On Windows, `%APPDATA%\ScreamingFrogSEOSpider\ProjectInstanceData` is checked.
+  </Step>
+  <Step title="Home directory fallback">
+    Falls back to `~/.ScreamingFrogSEOSpider/ProjectInstanceData`.
+  </Step>
+</Steps>
+
+---
+
+## Putting it all together
+
+The following example shows all four operations in sequence:
+
+```python
+from screamingfrog import (
+    export_dbseospider_from_seospider,
+    pack_dbseospider,
+    pack_dbseospider_from_db_id,
+    unpack_dbseospider,
+)
+
+# Package an internal DB crawl folder directly
+pack_dbseospider(
+    r"C:\Users\Antonio\.ScreamingFrogSEOSpider\ProjectInstanceData\<project_id>",
+    r"C:\Users\Antonio\my-crawl.dbseospider",
+)
+
+# Package by DB crawl UUID
+pack_dbseospider_from_db_id(
+    "7c356a1b-ea14-40f3-b504-36c3046432a2",
+    r"C:\Users\Antonio\my-crawl.dbseospider",
+)
+
+# Convert a .seospider crawl into .dbseospider
+export_dbseospider_from_seospider(
+    r"C:\Users\Antonio\schema-discovery\actionnetwork_crawl\crawl.seospider",
+    r"C:\Users\Antonio\actionnetwork.dbseospider",
+)
+
+# Extract a .dbseospider archive
+unpack_dbseospider(
+    r"C:\Users\Antonio\my-crawl.dbseospider",
+    r"C:\Users\Antonio\unpacked_crawl",
+)
+```

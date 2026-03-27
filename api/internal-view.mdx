@@ -1,0 +1,175 @@
+---
+title: 'InternalView'
+description: 'Sitewide internal page view returned by crawl.internal. Supports filtering, searching, and export.'
+---
+
+`InternalView` is returned by the `crawl.internal` property. It represents all internal pages discovered during the crawl and provides methods for filtering, iterating, and exporting page data.
+
+<Note>
+  Derby-backed crawls materialize computed mapped fields such as `Indexability` and `Indexability Status` on this view. CSV-backed crawls surface only the columns present in the export file.
+</Note>
+
+## Obtaining a view
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+view = crawl.internal
+```
+
+## Methods
+
+### filter
+
+```python
+filter(**kwargs) -> InternalView
+```
+
+Returns a new `InternalView` restricted to rows whose field values match all supplied keyword arguments. Field names are matched case-insensitively and accept snake_case equivalents (e.g. `status_code` for `Status Code`).
+
+<ParamField body="**kwargs" type="Any">
+  One or more field name/value pairs to filter by. Field names can be the original column name (`Status Code`) or its snake_case equivalent (`status_code`).
+</ParamField>
+
+```python
+# Filter by HTTP status code
+for page in crawl.internal.filter(status_code=404):
+    print(page.address)
+
+# Filter by indexability status (Derby-backed only)
+non_indexable = crawl.internal.filter(indexability_status="Non-Indexable").collect()
+```
+
+---
+
+### search
+
+```python
+search(term, fields=None, case_sensitive=False) -> SearchInternalView
+```
+
+Returns a `SearchInternalView` containing pages where `term` appears in any of the specified fields (or all text fields when `fields` is `None`).
+
+<ParamField body="term" type="str" required>
+  Text to search for.
+</ParamField>
+
+<ParamField body="fields" type="list[str] | None" default="None">
+  List of field names to search. Searches all text fields when `None`.
+</ParamField>
+
+<ParamField body="case_sensitive" type="bool" default="False">
+  Whether the search is case-sensitive.
+</ParamField>
+
+```python
+results = crawl.internal.search("canonical", fields=["Address", "Title 1"]).collect()
+```
+
+---
+
+### count
+
+```python
+count() -> int
+```
+
+Returns the total number of pages matching the current filters without materializing the full result set.
+
+```python
+total_404 = crawl.internal.filter(status_code=404).count()
+print(f"{total_404} pages returned 404")
+```
+
+---
+
+### collect
+
+```python
+collect() -> list[InternalPage]
+```
+
+Materializes all matching rows into a list of `InternalPage` objects.
+
+```python
+pages = crawl.internal.filter(status_code=200).collect()
+for page in pages:
+    print(page.address, page.title_1)
+```
+
+---
+
+### first
+
+```python
+first() -> InternalPage | None
+```
+
+Returns the first matching `InternalPage`, or `None` if there are no matches.
+
+```python
+page = crawl.internal.filter(status_code=404).first()
+if page:
+    print(page.address)
+```
+
+---
+
+### to_pandas
+
+```python
+to_pandas()
+```
+
+Returns a `pandas.DataFrame` of all matching pages. Requires `pandas` to be installed.
+
+```python
+df = crawl.internal.filter(status_code=404).to_pandas()
+print(df[["Address", "Status Code"]].head())
+```
+
+---
+
+### to_polars
+
+```python
+to_polars()
+```
+
+Returns a `polars.DataFrame` of all matching pages. Requires `polars` to be installed.
+
+```python
+df = crawl.internal.filter(status_code=404).to_polars()
+print(df.select(["Address", "Status Code"]).head())
+```
+
+---
+
+### Iteration
+
+`InternalView` is iterable. You can loop over it directly without calling `collect()`.
+
+```python
+for page in crawl.internal.filter(status_code=301):
+    print(page.address, page.redirect_url)
+```
+
+## Complete example
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+
+# Iterate 404 pages
+for page in crawl.internal.filter(status_code=404):
+    print(page.address)
+
+# Collect non-indexable pages into a DataFrame
+df = crawl.internal.filter(indexability="Non-Indexable").to_pandas()
+
+# Count pages with missing titles
+missing_titles = crawl.internal.filter(title_1="").count()
+print(f"{missing_titles} pages have no title")
+```

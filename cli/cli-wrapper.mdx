@@ -1,0 +1,234 @@
+---
+title: "CLI wrapper"
+description: "Start crawls and export data by calling the Screaming Frog CLI from Python."
+---
+
+<Warning>
+  The CLI wrapper requires a local Screaming Frog SEO Spider installation. The functions in this module invoke the CLI executable directly.
+</Warning>
+
+The `screamingfrog.cli` module provides Python wrappers around the Screaming Frog CLI. Use `start_crawl` to launch a new crawl, `export_crawl` to re-export an existing crawl file, and `run_cli` for raw passthrough when you need flags not covered by the helpers.
+
+## Prerequisites
+
+The wrapper resolves the CLI executable automatically on Windows, macOS, and Linux using standard install paths. If your installation is non-standard, set the `SCREAMINGFROG_CLI` environment variable:
+
+<CodeGroup>
+
+```bash Linux / macOS
+export SCREAMINGFROG_CLI="/opt/screamingfrog/ScreamingFrogSEOSpiderCli"
+```
+
+```powershell Windows
+$env:SCREAMINGFROG_CLI = "C:\Tools\Screaming Frog\ScreamingFrogSEOSpiderCli.exe"
+```
+
+</CodeGroup>
+
+You can also pass `cli_path` directly to any function.
+
+---
+
+## `start_crawl`
+
+Start a fresh crawl from a URL.
+
+```python
+from screamingfrog import start_crawl
+
+start_crawl(
+    "https://example.com",
+    "./out",
+    save_crawl=True,
+    export_tabs=["Internal:All", "Response Codes:All"],
+)
+```
+
+**Signature:**
+
+```python
+start_crawl(
+    start_url: str,
+    output_dir: str | Path,
+    *,
+    cli_path: str | None = None,
+    config: str | Path | None = None,
+    auth_config: str | Path | None = None,
+    export_tabs: Sequence[str] | None = None,
+    bulk_exports: Sequence[str] | None = None,
+    save_reports: Sequence[str] | None = None,
+    export_format: str = "csv",
+    headless: bool = True,
+    overwrite: bool = True,
+    save_crawl: bool = False,
+    timestamped_output: bool = False,
+    task_name: str | None = None,
+    project_name: str | None = None,
+    extra_args: Sequence[str] | None = None,
+) -> subprocess.CompletedProcess[str]
+```
+
+<AccordionGroup>
+  <Accordion title="Parameters">
+    | Parameter | Type | Description |
+    |-----------|------|-------------|
+    | `start_url` | `str` | URL to crawl. |
+    | `output_dir` | `str \| Path` | Folder to write exports into. Created if it does not exist. |
+    | `cli_path` | `str \| None` | Override the CLI executable path. Falls back to `SCREAMINGFROG_CLI` then standard install locations. |
+    | `config` | `str \| Path \| None` | Path to a `.seospiderconfig` file to load. |
+    | `auth_config` | `str \| Path \| None` | Path to an auth config file. |
+    | `export_tabs` | `Sequence[str] \| None` | Tab names to export, e.g. `["Internal:All", "Page Titles:Missing"]`. Defaults to `["Internal:All"]`. |
+    | `bulk_exports` | `Sequence[str] \| None` | Bulk export names to include. |
+    | `save_reports` | `Sequence[str] \| None` | Report names to save. |
+    | `export_format` | `str` | Export file format. Defaults to `"csv"`. |
+    | `headless` | `bool` | Run without a GUI. Defaults to `True`. |
+    | `overwrite` | `bool` | Overwrite existing output files. Defaults to `True`. |
+    | `save_crawl` | `bool` | Save the crawl as a `.seospider` file. Defaults to `False`. |
+    | `timestamped_output` | `bool` | Add a timestamp suffix to the output folder. Defaults to `False`. |
+    | `task_name` | `str \| None` | Task name passed to the CLI. |
+    | `project_name` | `str \| None` | Project name passed to the CLI. |
+    | `extra_args` | `Sequence[str] \| None` | Any additional raw CLI arguments. |
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## `export_crawl`
+
+Export data from an existing crawl file (`.seospider` or `.dbseospider`) without recrawling.
+
+```python
+from screamingfrog import export_crawl
+
+export_crawl(
+    "./crawl.seospider",
+    "./exports",
+    export_tabs=["Internal:All", "Page Titles:Missing"],
+)
+```
+
+**Signature:**
+
+```python
+export_crawl(
+    load_target: str,
+    export_dir: str | Path | None = None,
+    *,
+    cli_path: str | None = None,
+    export_tabs: Sequence[str] | None = None,
+    bulk_exports: Sequence[str] | None = None,
+    save_reports: Sequence[str] | None = None,
+    export_format: str = "csv",
+    headless: bool = True,
+    overwrite: bool = True,
+    force: bool = False,
+    export_profile: str | None = None,
+) -> Path
+```
+
+Returns the export directory `Path`.
+
+<AccordionGroup>
+  <Accordion title="Parameters">
+    | Parameter | Type | Description |
+    |-----------|------|-------------|
+    | `load_target` | `str` | Path to the `.seospider` or `.dbseospider` file. |
+    | `export_dir` | `str \| Path \| None` | Destination folder. A temporary directory is created when `None`. |
+    | `cli_path` | `str \| None` | Override the CLI executable path. |
+    | `export_tabs` | `Sequence[str] \| None` | Tab names to export. Defaults to `["Internal:All"]`. |
+    | `bulk_exports` | `Sequence[str] \| None` | Bulk export names to include. |
+    | `save_reports` | `Sequence[str] \| None` | Report names to save. |
+    | `export_format` | `str` | Export file format. Defaults to `"csv"`. |
+    | `headless` | `bool` | Run without a GUI. Defaults to `True`. |
+    | `overwrite` | `bool` | Overwrite existing output files. Defaults to `True`. |
+    | `force` | `bool` | Re-export even if an `internal_all.csv` already exists in `export_dir`. Defaults to `False`. |
+    | `export_profile` | `str \| None` | Named export profile. Pass `"kitchen_sink"` to export all tabs. |
+  </Accordion>
+</AccordionGroup>
+
+### Kitchen-sink export profile
+
+Pass `export_profile="kitchen_sink"` to export every tab and bulk export that Screaming Frog exposes in its UI. The bundled profile is captured from the SF UI and contains the full list.
+
+```python
+from screamingfrog import export_crawl
+
+export_crawl(
+    "./crawl.seospider",
+    "./exports_kitchen",
+    export_profile="kitchen_sink",
+)
+```
+
+To inspect the profile programmatically:
+
+```python
+from screamingfrog.config import get_export_profile
+
+profile = get_export_profile("kitchen_sink")
+print(len(profile.export_tabs), len(profile.bulk_exports))
+```
+
+---
+
+## `run_cli`
+
+Run the Screaming Frog CLI with arbitrary arguments. Use this when you need full control over the CLI flags.
+
+```python
+from screamingfrog.cli import run_cli
+
+result = run_cli(["--version"])
+print(result.stdout)
+```
+
+If `args` does not already start with the CLI executable, it is prepended automatically.
+
+**Signature:**
+
+```python
+run_cli(
+    args: Sequence[str],
+    *,
+    cli_path: str | None = None,
+    check: bool = True,
+) -> subprocess.CompletedProcess[str]
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `args` | `Sequence[str]` | CLI arguments. The executable is prepended if not already present. |
+| `cli_path` | `str \| None` | Override the CLI executable path. |
+| `check` | `bool` | Raise `RuntimeError` on non-zero exit. Defaults to `True`. |
+
+---
+
+## `resolve_cli_path`
+
+Find the Screaming Frog CLI executable without running it. Useful for debugging path resolution.
+
+```python
+from screamingfrog.cli import resolve_cli_path
+
+path = resolve_cli_path()
+print(path)
+```
+
+Resolution order:
+
+<Steps>
+  <Step title="Explicit argument">
+    If you pass `cli_path`, that path is tried first.
+  </Step>
+  <Step title="SCREAMINGFROG_CLI env var">
+    The `SCREAMINGFROG_CLI` environment variable is checked next.
+  </Step>
+  <Step title="Standard install paths">
+    Common OS-specific install locations are checked (Program Files on Windows, `/Applications` on macOS, `/usr/bin` on Linux).
+  </Step>
+  <Step title="PATH lookup">
+    `shutil.which` is used as a final fallback.
+  </Step>
+</Steps>
+
+Raises `RuntimeError` if no executable is found.

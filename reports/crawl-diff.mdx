@@ -1,0 +1,277 @@
+---
+title: "Crawl diff"
+description: "Compare two crawls with compare() to surface status changes, title changes, redirect changes, and arbitrary field changes across your site."
+---
+
+Use `crawl.compare(other)` to run a crawl-over-crawl diff. It returns a `CrawlDiff` object that categorises every detected change and provides helpers for summaries, flat export, and DataFrame conversion.
+
+```python
+from screamingfrog import Crawl
+
+old = Crawl.load("./crawl-2024-01.dbseospider")
+new = Crawl.load("./crawl-2024-02.dbseospider")
+
+diff = new.compare(old)
+
+print(diff.summary())
+
+for change in diff.status_changes[:5]:
+    print(change.url, change.old_status, "->", change.new_status)
+```
+
+<Note>
+  `compare()` uses a DuckDB-first projection path. On cold caches it pulls only the internal fields required for diffing, so it does not force a full `internal_all` export before returning results.
+</Note>
+
+## compare()
+
+```python
+crawl.compare(
+    other: Crawl,
+    title_fields: list[str] | None = None,
+    redirect_fields: list[str] | None = None,
+    redirect_type_fields: list[str] | None = None,
+    field_groups: list[str] | None = None,
+) -> CrawlDiff
+```
+
+Call this on the **newer** crawl and pass the **older** crawl as `other`.
+
+**Parameters**
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `other` | required | The crawl to compare against (the baseline). |
+| `title_fields` | `None` | Override which fields to compare for title changes. Defaults to `["Title 1"]`. |
+| `redirect_fields` | `None` | Override which fields to use for redirect destination detection. |
+| `redirect_type_fields` | `None` | Override which fields to use for redirect type classification. |
+| `field_groups` | `None` | Override the set of additional field groups to diff. See [field groups](#field-groups) below. |
+
+## CrawlDiff object
+
+`compare()` returns a `CrawlDiff` with the following attributes and methods:
+
+### Change buckets
+
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `added_pages` | `list[str]` | URLs present in the new crawl but not the old one. |
+| `removed_pages` | `list[str]` | URLs present in the old crawl but not the new one. |
+| `status_changes` | `list[StatusChange]` | Pages whose HTTP status code changed. |
+| `title_changes` | `list[TitleChange]` | Pages whose title changed. |
+| `redirect_changes` | `list[RedirectChange]` | Pages whose redirect destination or type changed. |
+| `field_changes` | `list[FieldChange]` | Pages where a tracked field value changed. |
+
+### Methods
+
+<AccordionGroup>
+
+  <Accordion title="summary()">
+
+    Returns a dict of counts for every change bucket.
+
+    ```python
+    summary() -> dict[str, int]
+    ```
+
+    ```python
+    print(diff.summary())
+    # {
+    #   'added': 12,
+    #   'removed': 4,
+    #   'status_changes': 7,
+    #   'title_changes': 23,
+    #   'redirect_changes': 2,
+    #   'field_changes': 41,
+    # }
+    ```
+
+  </Accordion>
+
+  <Accordion title="to_rows()">
+
+    Flattens all change buckets into a single list of dicts, suitable for CSV export or DataFrame construction.
+
+    ```python
+    to_rows() -> list[dict[str, Any]]
+    ```
+
+    Each row includes a `change_type` key (`"status"`, `"title"`, `"redirect"`, `"field"`, `"added"`, `"removed"`) alongside the change-specific fields.
+
+    ```python
+    rows = diff.to_rows()
+    # write to CSV
+    import csv
+    with open("diff.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    ```
+
+  </Accordion>
+
+  <Accordion title="to_pandas() / to_polars()">
+
+    Convert the flattened diff rows directly to a pandas or polars DataFrame.
+
+    ```python
+    to_pandas()  # requires pandas
+    to_polars()  # requires polars
+    ```
+
+    ```python
+    df = diff.to_pandas()
+    print(df.groupby("change_type").size())
+    ```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Change types
+
+<AccordionGroup>
+
+  <Accordion title="StatusChange">
+
+    Represents a page whose HTTP status code changed between the two crawls.
+
+    | Field | Description |
+    |-------|-------------|
+    | `url` | The page URL. |
+    | `old_status` | HTTP status code in the old crawl. |
+    | `new_status` | HTTP status code in the new crawl. |
+
+    ```python
+    for change in diff.status_changes:
+        print(f"STATUS {change.url}  {change.old_status} -> {change.new_status}")
+    ```
+
+  </Accordion>
+
+  <Accordion title="TitleChange">
+
+    Represents a page whose title value changed.
+
+    | Field | Description |
+    |-------|-------------|
+    | `url` | The page URL. |
+    | `old_value` | Title in the old crawl. |
+    | `new_value` | Title in the new crawl. |
+
+    ```python
+    for change in diff.title_changes:
+        print(change.url)
+        print(f"  was: {change.old_value}")
+        print(f"  now: {change.new_value}")
+    ```
+
+  </Accordion>
+
+  <Accordion title="RedirectChange">
+
+    Represents a page whose redirect destination or redirect type changed.
+
+    | Field | Description |
+    |-------|-------------|
+    | `url` | The page URL. |
+    | `old_value` | Redirect destination or type in the old crawl. |
+    | `new_value` | Redirect destination or type in the new crawl. |
+
+    <Note>
+      Redirect changes are best-effort and depend on the columns and HTTP headers available in each crawl.
+    </Note>
+
+  </Accordion>
+
+  <Accordion title="FieldChange">
+
+    Represents a change in any tracked field beyond title and redirect.
+
+    | Field | Description |
+    |-------|-------------|
+    | `url` | The page URL. |
+    | `field` | The name of the field that changed. |
+    | `old_value` | Value in the old crawl. |
+    | `new_value` | Value in the new crawl. |
+
+    ```python
+    for change in diff.field_changes:
+        print(f"FIELD {change.field}  {change.url}")
+        print(f"  was: {change.old_value}")
+        print(f"  now: {change.new_value}")
+    ```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Field groups
+
+By default, `compare()` tracks changes across these field groups in addition to status, title, and redirects:
+
+| Group | Fields tracked |
+|-------|----------------|
+| `canonical` | Canonical URL, canonical status |
+| `meta` | Meta description, meta keywords, meta refresh |
+| `headings` | H1, H2, H3 |
+| `content` | Word count |
+| `indexability` | Indexability, indexability status |
+| `robots` | Robots directive, robots directives summary |
+
+Pass `field_groups` to restrict or extend which groups are included:
+
+```python
+# Only compare status codes, titles, and canonical fields
+diff = new.compare(old, field_groups=["canonical"])
+
+# Include headings and indexability on top of defaults
+diff = new.compare(old, field_groups=["canonical", "meta", "headings", "indexability"])
+```
+
+## Full example
+
+The `examples/crawl_diff.py` script shows the complete pattern:
+
+```python
+from __future__ import annotations
+
+import sys
+
+from screamingfrog import Crawl
+
+
+def main() -> None:
+    if len(sys.argv) < 3:
+        print("Usage: python crawl_diff.py <old_crawl> <new_crawl>")
+        return
+
+    old_path, new_path = sys.argv[1], sys.argv[2]
+    old = Crawl.load(old_path)
+    new = Crawl.load(new_path)
+
+    diff = new.compare(old)
+
+    print(f"Added: {len(diff.added_pages)}")
+    print(f"Removed: {len(diff.removed_pages)}")
+    print(f"Status changes: {len(diff.status_changes)}")
+    print(f"Title changes: {len(diff.title_changes)}")
+    print(f"Redirect changes: {len(diff.redirect_changes)}")
+    print(f"Field changes: {len(diff.field_changes)}")
+
+    for change in diff.status_changes[:10]:
+        print(f"STATUS {change.url} {change.old_status} -> {change.new_status}")
+
+    for change in diff.field_changes[:10]:
+        print(f"FIELD {change.field} {change.url} {change.old_value} -> {change.new_value}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Run it from the command line:
+
+```bash
+python crawl_diff.py ./crawl-2024-01.dbseospider ./crawl-2024-02.dbseospider
+```

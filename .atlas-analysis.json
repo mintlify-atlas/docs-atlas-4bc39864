@@ -1,0 +1,136 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Screaming Frog API",
+  "projectDescription": "A Python library for querying and analyzing Screaming Frog SEO Spider crawl data programmatically, supporting CSV exports, Derby databases, DuckDB caches, and the Screaming Frog CLI.",
+  "theme": "luma",
+  "primaryColor": "#7c7c80",
+  "lightColor": "#151c28",
+  "darkColor": "#f2f2f2",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Loading Crawls",
+            "pages": [
+              "loading/overview",
+              "loading/csv-exports",
+              "loading/derby-dbseospider",
+              "loading/duckdb-cache",
+              "loading/seospider-conversion"
+            ]
+          },
+          {
+            "group": "Querying & Analysis",
+            "pages": [
+              "querying/pages-and-links",
+              "querying/tabs-and-filters",
+              "querying/search-and-sections",
+              "querying/raw-sql-query-builder"
+            ]
+          },
+          {
+            "group": "Audit & Reports",
+            "pages": [
+              "reports/audit-helpers",
+              "reports/chain-helpers",
+              "reports/crawl-diff"
+            ]
+          },
+          {
+            "group": "CLI & Config",
+            "pages": [
+              "cli/cli-wrapper",
+              "cli/config-patches",
+              "cli/dbseospider-packaging"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core",
+            "pages": [
+              "api/crawl",
+              "api/list-crawls"
+            ]
+          },
+          {
+            "group": "Views",
+            "pages": [
+              "api/internal-view",
+              "api/tab-view",
+              "api/page-link-views",
+              "api/query-view"
+            ]
+          },
+          {
+            "group": "Config & CLI",
+            "pages": [
+              "api/config-patches",
+              "api/cli-functions",
+              "api/packaging-helpers"
+            ]
+          },
+          {
+            "group": "Data Models",
+            "pages": [
+              "api/data-models"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Load crawl data from CSV exports, Derby .dbseospider files, DuckDB caches, and .seospider conversions",
+    "DuckDB analytics cache for fast sitewide queries without re-exporting CSV",
+    "601/628 Screaming Frog GUI tabs fully mapped to Derby SQL",
+    "Ergonomic pages(), links(), section(), and tab() views with filter/select/search chaining",
+    "Crawl-over-crawl diff (compare) with status, title, redirect, and content signals",
+    "Audit helpers for broken links, title/meta, indexability, orphan pages, and SEO issues",
+    "Redirect/canonical chain traversal helpers",
+    "CLI wrapper to start crawls and export tabs from .seospider files",
+    "ConfigPatches builder for Custom Search and Custom JavaScript injection into .seospiderconfig",
+    ".dbseospider packaging, unpacking, and conversion utilities"
+  ],
+  "publicApiSurface": [
+    "Crawl.load(path, ...) -> Crawl",
+    "Crawl.from_duckdb(db_path, namespace=None) -> Crawl",
+    "Crawl.duckdb_namespaces(db_path) -> list[str]",
+    "list_crawls(project_root=None) -> list[CrawlInfo]",
+    "crawl.pages() -> PageView",
+    "crawl.links(direction) -> LinkView",
+    "crawl.tab(name) -> TabView",
+    "crawl.section(prefix) -> CrawlSection",
+    "crawl.internal -> InternalView",
+    "crawl.search(term, fields=None) -> SearchRowView",
+    "crawl.compare(other) -> CrawlDiff",
+    "crawl.export_duckdb(path, ...) -> Path",
+    "crawl.broken_links_report()",
+    "crawl.title_meta_audit()",
+    "crawl.indexability_audit()",
+    "crawl.redirect_chains(...)",
+    "crawl.canonical_chains(...)",
+    "crawl.query(schema, table) -> QueryView",
+    "crawl.raw(table) -> Iterator",
+    "crawl.sql(query, params=None) -> Iterator",
+    "start_crawl(url, output_dir, ...)",
+    "export_crawl(load_target, export_dir, ...)",
+    "ConfigPatches()",
+    "write_seospider_config(template, output, patches)",
+    "pack_dbseospider(project_dir, output_file)",
+    "export_dbseospider_from_seospider(crawl_path, output_file)"
+  ]
+}

@@ -1,0 +1,141 @@
+---
+title: "Raw SQL and query builder"
+description: "Escape to raw table access, SQL passthrough, or a chainable query builder for Derby and SQLite backends."
+---
+
+Mapped fields cover most use cases, but you can also reach directly into the backend database when you need columns that are not yet mapped or want to write custom aggregations.
+
+<Warning>
+`crawl.raw()`, `crawl.sql()`, and `crawl.query()` are only available on Derby and SQLite backends. They are **not supported** for CSV or CLI export backends.
+</Warning>
+
+---
+
+## Raw table access
+
+`crawl.raw(table)` iterates raw rows from a backend table by its fully qualified name.
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider", csv_fallback=False)
+
+for row in crawl.raw("APP.URLS"):
+    print(row["ENCODED_URL"], row["RESPONSE_CODE"])
+```
+
+<Warning>
+Raw column names vary by backend (Derby vs. SQLite) and may change between Screaming Frog versions. Prefer mapped fields where they exist.
+</Warning>
+
+---
+
+## SQL passthrough
+
+`crawl.sql(query, params)` runs a raw SQL string against the backend and returns an iterator of row dicts. Use `?` placeholders for parameterized queries.
+
+```python
+for row in crawl.sql(
+    "SELECT ENCODED_URL, RESPONSE_CODE FROM APP.URLS WHERE RESPONSE_CODE >= ?",
+    [400],
+):
+    print(row)
+```
+
+---
+
+## Chainable query builder
+
+`crawl.query(schema, table)` returns a `QueryView` — a chainable builder that constructs and executes SQL without writing full query strings.
+
+### Basic example
+
+```python
+rows = (
+    crawl.query("APP", "URLS")
+    .select("ENCODED_URL", "RESPONSE_CODE", "TITLE_1")
+    .where("RESPONSE_CODE >= ?", 400)
+    .order_by("RESPONSE_CODE DESC", "ENCODED_URL ASC")
+    .limit(100)
+    .collect()
+)
+```
+
+### Full example from README
+
+```python
+rows = (
+    crawl.query("APP", "URLS")
+    .select("ENCODED_URL", "RESPONSE_CODE")
+    .where("RESPONSE_CODE >= ?", 400)
+    .collect()
+)
+```
+
+---
+
+## `QueryView` method reference
+
+| Method | Returns | Description |
+|---|---|---|
+| `.select(*columns)` | `QueryView` | Columns to include in the SELECT clause |
+| `.where(sql_fragment, *params)` | `QueryView` | Add a WHERE condition with optional `?` params |
+| `.group_by(*columns)` | `QueryView` | GROUP BY clause |
+| `.having(sql_fragment, *params)` | `QueryView` | HAVING condition for grouped queries |
+| `.order_by(*columns)` | `QueryView` | ORDER BY clause (e.g., `"RESPONSE_CODE DESC"`) |
+| `.limit(n)` | `QueryView` | Limit the number of returned rows |
+| `.collect()` | `list[dict]` | Execute and return all rows |
+| `.first()` | `dict \| None` | Execute and return the first row |
+| `.to_pandas()` | `DataFrame` | Export to pandas (optional dep) |
+| `.to_polars()` | `DataFrame` | Export to polars (optional dep) |
+| `.to_sql()` | `tuple[str, list]` | Return the generated SQL string and params without executing |
+
+---
+
+## Inspecting generated SQL
+
+Call `.to_sql()` to see the query string and parameter list before executing:
+
+```python
+sql, params = (
+    crawl.query("APP", "URLS")
+    .select("ENCODED_URL", "RESPONSE_CODE")
+    .where("RESPONSE_CODE >= ?", 400)
+    .order_by("RESPONSE_CODE DESC")
+    .limit(50)
+    .to_sql()
+)
+
+print(sql)
+# SELECT ENCODED_URL, RESPONSE_CODE FROM APP.URLS WHERE RESPONSE_CODE >= ? ORDER BY RESPONSE_CODE DESC FETCH FIRST 50 ROWS ONLY
+print(params)
+# [400]
+```
+
+---
+
+## Exporting to dataframes
+
+`QueryView` supports the same optional dataframe exports as other views:
+
+```python
+# pandas
+df = (
+    crawl.query("APP", "URLS")
+    .select("ENCODED_URL", "RESPONSE_CODE")
+    .where("RESPONSE_CODE >= ?", 400)
+    .to_pandas()
+)
+
+# polars
+df = (
+    crawl.query("APP", "URLS")
+    .select("ENCODED_URL", "RESPONSE_CODE")
+    .where("RESPONSE_CODE >= ?", 400)
+    .to_polars()
+)
+```
+
+<Note>
+`to_pandas()` and `to_polars()` require `pandas` or `polars` to be installed. They are not bundled with `screamingfrog`.
+</Note>

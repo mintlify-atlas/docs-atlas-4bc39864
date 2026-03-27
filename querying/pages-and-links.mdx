@@ -1,0 +1,212 @@
+---
+title: "Pages and links"
+description: "Query pages and links sitewide using typed views with filter, select, and collect."
+---
+
+`crawl.pages()` and `crawl.links()` give you first-class sitewide views without needing to know tab names. Both views support method chaining: filter, narrow columns, search, count, and collect.
+
+## Pages
+
+`crawl.pages()` returns a `PageView` backed by the internal page model. It supports fast paths for counts and iteration on DuckDB-backed crawls.
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+
+# All pages
+all_pages = crawl.pages().collect()
+
+# Filter by status code
+pages_404 = crawl.pages().filter(status_code=404).collect()
+
+# Count without fetching rows
+count = crawl.pages().filter(status_code=200).count()
+
+# First matching row
+first = crawl.pages().filter(status_code=301).first()
+```
+
+### Narrow column projection
+
+Call `.select()` after `crawl.pages()` to get a `ProjectedPageView`. This avoids materializing the full internal row set on cold caches.
+
+```python
+# Lightweight: only fetch three columns
+lightweight = (
+    crawl.pages()
+    .select("Address", "Status Code", "Title 1")
+    .collect()
+)
+
+# Chain filter after select
+projected_404 = (
+    crawl.pages()
+    .select("Address", "Status Code", "Title 1")
+    .filter(status_code=404)
+    .collect()
+)
+```
+
+<Tip>
+Use `.select()` for large crawls when you only need a few columns. The library uses source-backed projections to avoid writing wide helper tables to DuckDB on first use.
+</Tip>
+
+### Export to dataframes
+
+```python
+# pandas (requires pandas installed)
+df = crawl.pages().filter(status_code=404).to_pandas()
+
+# polars (requires polars installed)
+df = crawl.pages().select("Address", "Status Code").to_polars()
+```
+
+<Note>
+`to_pandas()` and `to_polars()` are optional. Install `pandas` or `polars` separately — they are not required by `screamingfrog`.
+</Note>
+
+---
+
+## The `internal` view
+
+`crawl.internal` is a Derby-backed typed view that also materializes computed mapped fields such as `Indexability` and `Indexability Status`. It returns `InternalPage` objects.
+
+```python
+# Iterate directly
+for page in crawl.internal.filter(status_code=404):
+    print(page.address)
+
+# Collect to a list
+non_indexable = crawl.internal.filter(indexability="Non-Indexable").collect()
+
+# Count
+count = crawl.internal.count()
+
+# First
+first = crawl.internal.first()
+
+# Search within internal pages
+results = crawl.internal.search("canonical", fields=["Address"]).collect()
+```
+
+<Note>
+`crawl.internal` is backed by Derby when you load a `.dbseospider` crawl. It materializes expression-derived fields that are not stored as raw columns in Derby, such as `Indexability`.
+</Note>
+
+---
+
+## Links
+
+`crawl.links(direction)` returns a `LinkView`. Pass `"in"` for inlinks or `"out"` for outlinks.
+
+```python
+# All inlinks
+all_inlinks = crawl.links("in").collect()
+
+# Filter broken inlinks
+broken_inlinks = (
+    crawl.links("in")
+    .filter(status_code=404)
+    .collect()
+)
+
+# Filter by rel attribute
+nofollow_inlinks = (
+    crawl.links("in")
+    .filter(rel="nofollow")
+    .collect()
+)
+
+# Outlinks
+all_outlinks = crawl.links("out").collect()
+```
+
+### Narrow link projection
+
+`.select()` on a `LinkView` returns a `ProjectedLinkView`, which reads from a shared `links_core` helper relation rather than materializing the full link tab.
+
+```python
+broken_inlinks = (
+    crawl.links("in")
+    .select("Source", "Address", "Status Code")
+    .filter(status_code=404)
+    .collect()
+)
+```
+
+---
+
+## Per-URL inlinks and outlinks
+
+For per-URL link iteration, use `crawl.inlinks(url)` and `crawl.outlinks(url)`. These return `Link` objects.
+
+```python
+for link in crawl.inlinks("https://example.com/page"):
+    if link.data.get("NoFollow"):
+        print(link.source, "->", link.destination, link.data.get("Rel"))
+
+for link in crawl.outlinks("https://example.com/page"):
+    print(link.destination)
+```
+
+<Note>
+`crawl.inlinks()` and `crawl.outlinks()` are available on Derby-backed crawls (`.dbseospider`). On DuckDB-backed crawls, they fall back to the source backend or narrow cached link relations.
+</Note>
+
+---
+
+## Scoped views with `crawl.section()`
+
+`crawl.section(prefix)` scopes all subsequent queries to URLs matching that prefix.
+
+```python
+blog = crawl.section("/blog")
+
+# Pages under /blog
+blog_pages = blog.pages().collect()
+
+# Outlinks from /blog pages
+blog_outlinks = blog.links("out").collect()
+
+# Inlinks to /blog pages
+blog_inlinks = blog.links("in").collect()
+```
+
+For host-specific scoping, pass a full URL prefix:
+
+```python
+section = crawl.section("https://example.com/blog")
+```
+
+<Tip>
+See [Search and sections](/querying/search-and-sections) for the full `CrawlSection` API including tab-scoped queries.
+</Tip>
+
+---
+
+## `PageView` method summary
+
+| Method | Returns | Description |
+|---|---|---|
+| `.filter(**kwargs)` | `PageView` | Filter by column name or snake_case equivalent |
+| `.select(*fields)` | `ProjectedPageView` | Narrow to specific columns |
+| `.search(term, fields, case_sensitive)` | `SearchRowView` | Full-text search across fields |
+| `.count()` | `int` | Row count without fetching data |
+| `.collect()` | `list[dict]` | Fetch all matching rows |
+| `.first()` | `dict \| None` | Fetch the first matching row |
+| `.to_pandas()` | `DataFrame` | Export to pandas (optional dep) |
+| `.to_polars()` | `DataFrame` | Export to polars (optional dep) |
+
+## `LinkView` method summary
+
+| Method | Returns | Description |
+|---|---|---|
+| `.filter(**kwargs)` | `LinkView` | Filter by column name or snake_case equivalent |
+| `.select(*fields)` | `ProjectedLinkView` | Narrow to specific columns |
+| `.search(term, fields, case_sensitive)` | `SearchRowView` | Full-text search across fields |
+| `.count()` | `int` | Row count without fetching data |
+| `.collect()` | `list[dict]` | Fetch all matching rows |
+| `.first()` | `dict \| None` | Fetch the first matching row |
+| `.to_pandas()` | `DataFrame` | Export to pandas (optional dep) |
+| `.to_polars()` | `DataFrame` | Export to polars (optional dep) |

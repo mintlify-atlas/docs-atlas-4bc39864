@@ -1,0 +1,225 @@
+---
+title: 'TabView'
+description: 'Generic crawl tab view returned by crawl.tab(). Supports column filters, GUI filter presets, search, and export.'
+---
+
+`TabView` is returned by `crawl.tab("tab_name")`. It provides access to any mapped crawl tab and supports filtering, searching, counting, and exporting rows.
+
+<Note>
+  Tab name normalization is applied automatically. For example, `"Page Titles"` resolves to `page_titles_all.csv`, and snake_case tab names such as `"page_titles"` are also accepted.
+</Note>
+
+## Obtaining a view
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./exports")
+view = crawl.tab("response_codes_all")
+```
+
+## Methods
+
+### filter
+
+```python
+filter(**kwargs) -> TabView
+```
+
+Returns a new `TabView` restricted to rows that match all supplied keyword arguments.
+
+<ParamField body="**kwargs" type="Any">
+  Column name/value pairs to filter by. Accepts the original column name or its snake_case equivalent.
+</ParamField>
+
+<ParamField body="gui" type="str">
+  Shortcut for a single named GUI filter preset (e.g. `gui="Missing"`).
+</ParamField>
+
+<ParamField body="gui_filters" type="list[str]">
+  List of GUI filter preset names to apply together.
+</ParamField>
+
+<AccordionGroup>
+  <Accordion title="GUI filter shortcuts">
+    GUI filter presets mirror the filter names shown in the Screaming Frog UI. Pass the preset name as the `gui` keyword argument to activate it.
+
+    ```python
+    # Pages with missing titles
+    for row in crawl.tab("page_titles").filter(gui="Missing"):
+        print(row["Address"])
+
+    # Multiple GUI filters
+    for row in crawl.tab("page_titles").filter(gui_filters=["Missing", "Duplicate"]):
+        print(row["Address"])
+    ```
+
+    Use `crawl.tab_filters("page_titles")` to list the available preset names for any tab.
+  </Accordion>
+</AccordionGroup>
+
+```python
+# Column filter using snake_case
+for row in crawl.tab("internal_all").filter(status_code="404"):
+    print(row["Address"])
+
+# GUI filter preset
+for row in crawl.tab("page_titles").filter(gui="Missing"):
+    print(row["Address"], row["Title 1"])
+```
+
+---
+
+### search
+
+```python
+search(term, fields=None, case_sensitive=False) -> SearchRowView
+```
+
+Returns a `SearchRowView` containing rows where `term` appears in any of the specified fields.
+
+<ParamField body="term" type="str" required>
+  Text to search for.
+</ParamField>
+
+<ParamField body="fields" type="list[str] | None" default="None">
+  Field names to search. Searches all text fields when `None`.
+</ParamField>
+
+<ParamField body="case_sensitive" type="bool" default="False">
+  Whether the search is case-sensitive.
+</ParamField>
+
+```python
+results = crawl.tab("internal_all").search("checkout", fields=["Address"]).collect()
+```
+
+---
+
+### count
+
+```python
+count() -> int
+```
+
+Returns the number of rows matching the current filters.
+
+```python
+n = crawl.tab("page_titles").filter(gui="Missing").count()
+print(f"{n} pages are missing a title")
+```
+
+---
+
+### collect
+
+```python
+collect() -> list[dict[str, Any]]
+```
+
+Materializes all matching rows as a list of dictionaries keyed by column name.
+
+```python
+rows = crawl.tab("response_codes_all").filter(status_code=404).collect()
+for row in rows:
+    print(row["Address"], row["Status Code"])
+```
+
+---
+
+### first
+
+```python
+first() -> dict[str, Any] | None
+```
+
+Returns the first matching row as a dictionary, or `None` if there are no matches.
+
+```python
+row = crawl.tab("page_titles").filter(gui="Missing").first()
+if row:
+    print(row["Address"])
+```
+
+---
+
+### to_pandas
+
+```python
+to_pandas()
+```
+
+Returns a `pandas.DataFrame` of all matching rows. Requires `pandas`.
+
+```python
+df = crawl.tab("response_codes_all").filter(status_code=404).to_pandas()
+```
+
+---
+
+### to_polars
+
+```python
+to_polars()
+```
+
+Returns a `polars.DataFrame` of all matching rows. Requires `polars`.
+
+```python
+df = crawl.tab("response_codes_all").filter(status_code=404).to_polars()
+```
+
+---
+
+### Iteration
+
+`TabView` is iterable. You can loop over it directly.
+
+```python
+for row in crawl.tab("response_codes_all"):
+    print(row["Address"], row["Status Code"])
+```
+
+## Tab name resolution
+
+Tab names are normalized when passed to `crawl.tab()`:
+
+| Input | Resolves to |
+|---|---|
+| `"Page Titles"` | `page_titles_all.csv` |
+| `"page_titles"` | `page_titles_all.csv` |
+| `"response_codes_all"` | `response_codes_all.csv` |
+
+Use `crawl.tabs` to list all available tab names for a loaded crawl.
+
+## Complete example
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./exports")
+
+# List available tabs
+print(crawl.tabs)
+
+# Iterate rows from any tab
+for row in crawl.tab("response_codes_all"):
+    print(row["Address"], row["Status Code"])
+
+# Filter by column value
+for row in crawl.tab("internal_all").filter(status_code="404"):
+    print(row["Address"])
+
+# Apply a GUI filter preset
+for row in crawl.tab("page_titles").filter(gui="Missing"):
+    print(row["Address"], row["Title 1"])
+
+# Tab metadata helpers
+print(crawl.tab_filters("Page Titles"))    # available GUI filter names
+print(crawl.tab_columns("page_titles"))    # column list
+print(crawl.describe_tab("page_titles"))   # columns + filters in one call
+```
+
+<Note>
+  For exact GUI filter behavior, use CSV exports (e.g. `export_profile="kitchen_sink"`). Derby natively supports most GUI filters, but some edge cases may differ.
+</Note>

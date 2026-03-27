@@ -1,0 +1,109 @@
+---
+title: "Installation"
+description: "Install screamingfrog from PyPI, set up Java for Derby support, and configure environment variables."
+keywords: ["install", "pip", "java", "derby", "duckdb", "environment variables", "JAVA_HOME"]
+---
+
+## Requirements
+
+- Python 3.10 or later
+- A Java runtime (required only for `.dbseospider`, `.seospider`, or DB crawl ID workflows — not needed for CSV or DuckDB)
+
+## Install the package
+
+<CodeGroup>
+
+```bash pip (recommended)
+pip install screamingfrog
+```
+
+```bash git (latest main)
+pip install "git+https://github.com/Amaculus/screaming-frog-api.git@main"
+```
+
+```bash local dev
+pip install -e .[dev]
+```
+
+</CodeGroup>
+
+The base install includes Derby support (`.dbseospider`), DuckDB export, and `.seospiderconfig` writing. Optional extras are available if you want to install only a subset of dependencies — see [Optional extras](#optional-extras) below.
+
+## Java runtime setup
+
+Derby driver jars are bundled with the package (Apache Derby 10.17.1.0), so you do not need to install Derby separately. However, you still need a Java runtime (`java` / `java.exe`) available on your system.
+
+If Java is missing or not on your `PATH`, Derby loads raise:
+
+```
+RuntimeError: Java runtime not found. Set JAVA_HOME or add java to PATH.
+```
+
+### Check if Java is available
+
+```bash
+java -version
+```
+
+### Fix: use Screaming Frog's bundled JRE (Windows)
+
+If Screaming Frog desktop is installed, the library automatically discovers its bundled JRE at these paths:
+
+- `C:\Program Files (x86)\Screaming Frog SEO Spider\jre`
+- `C:\Program Files\Screaming Frog SEO Spider\jre`
+
+No additional configuration is needed if Screaming Frog is installed in a standard location.
+
+### Fix: set JAVA_HOME manually
+
+If Screaming Frog is not installed, install a JRE or JDK and point `JAVA_HOME` to it.
+
+<CodeGroup>
+
+```powershell Windows PowerShell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+```
+
+```bash macOS / Linux
+export JAVA_HOME="/usr/lib/jvm/java-21"
+export PATH="$JAVA_HOME/bin:$PATH"
+```
+
+</CodeGroup>
+
+<Tip>
+  You can also add these lines to your shell profile (`.bashrc`, `.zshrc`, or PowerShell `$PROFILE`) to make the setting permanent.
+</Tip>
+
+## Optional extras
+
+The base install already includes all major dependencies. The optional extras exist if you want a minimal install with only specific capabilities:
+
+| Extra | What it includes | Use case |
+|-------|-----------------|----------|
+| `[derby]` | `jaydebeapi`, `JPype1` | Derby/`.dbseospider` support only |
+| `[duckdb]` | `duckdb` | DuckDB analytics cache only |
+| `[config]` | `sf-config-builder` | `.seospiderconfig` patching only |
+| `[alpha]` | All of the above | Full alpha install (equivalent to base) |
+
+```bash
+pip install "screamingfrog[derby]"
+pip install "screamingfrog[duckdb]"
+pip install "screamingfrog[config]"
+```
+
+## Environment variables
+
+The library reads several optional environment variables to override default paths and behaviors:
+
+| Variable | Description |
+|----------|-------------|
+| `SCREAMINGFROG_CLI` | Path to the Screaming Frog CLI executable. Set this if the CLI is not in a standard install location and you need `.seospider` conversion or CLI exports. |
+| `DERBY_JAR` | Path to Derby jar files. The package includes bundled jars (Derby 10.17.1.0); set this only if you want to override them with a different Derby install. |
+| `SCREAMINGFROG_MAPPING` | Path to a custom `mapping.json` for Derby tab mapping. Defaults to the bundled `schemas/mapping.json`. |
+| `SCREAMINGFROG_PROJECT_DIR` | Path to the Screaming Frog `ProjectInstanceData` directory. Used when discovering DB crawls via `list_crawls()` or loading by DB crawl ID. |
+
+<Note>
+  None of these variables are required for a standard install. CSV export folders and `.duckdb` files work without any environment configuration.
+</Note>

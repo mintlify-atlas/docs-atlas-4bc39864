@@ -1,0 +1,82 @@
+---
+title: "CSV exports"
+description: "Load crawl data from a Screaming Frog CSV export directory."
+---
+
+CSV exports are the simplest loader. Point `Crawl.load` at a directory of CSV files exported from the Screaming Frog UI and you're ready to query.
+
+## Load a CSV export directory
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./exports")
+```
+
+The library discovers every `*.csv` file in the directory automatically.
+
+## List available tabs
+
+Use `crawl.tabs` to see which CSV files were found:
+
+```python
+print(crawl.tabs)
+# ['internal_all', 'response_codes_all', 'page_titles', ...]
+```
+
+## Access a tab
+
+Pass the file name (with or without the `.csv` extension) to `crawl.tab()`:
+
+```python
+for row in crawl.tab("response_codes_all"):
+    print(row["Address"], row["Status Code"])
+```
+
+## Filter tab results
+
+`filter()` accepts column names or their snake_case equivalents:
+
+```python
+for row in crawl.tab("internal_all").filter(status_code="404"):
+    print(row["Address"])
+```
+
+For GUI-style filters (matching exact Screaming Frog filter names), use the `gui` shortcut:
+
+```python
+for row in crawl.tab("page_titles").filter(gui="Missing"):
+    print(row["Address"], row["Title 1"])
+```
+
+## Export with the kitchen-sink profile
+
+If you're loading from a `.seospider` file and want the widest possible CSV coverage — all tabs and bulk exports available from the Screaming Frog UI — use `export_profile="kitchen_sink"` with `seospider_backend="csv"`:
+
+```python
+crawl = Crawl.load(
+    "./crawl.seospider",
+    seospider_backend="csv",
+    export_dir="./exports_kitchen",
+    export_profile="kitchen_sink",
+)
+```
+
+The `kitchen_sink` profile uses the bundled export lists captured from the SF UI. You can also inspect the profile directly:
+
+```python
+from screamingfrog.config import get_export_profile
+
+profile = get_export_profile("kitchen_sink")
+print(len(profile.export_tabs), len(profile.bulk_exports))
+```
+
+## Limitations
+
+<Warning>
+The CSV backend does not support raw SQL (`crawl.raw()`, `crawl.sql()`, or `crawl.query()`). These methods require a Derby or DuckDB backend.
+</Warning>
+
+- No access to Derby expression fields (e.g. computed `Indexability` values come from the CSV itself, not from re-running Derby expressions).
+- Tab availability depends entirely on which tabs were exported. Missing tabs produce empty results rather than errors.
+- For exact GUI filter behavior across all tabs, use `export_profile="kitchen_sink"` when exporting.

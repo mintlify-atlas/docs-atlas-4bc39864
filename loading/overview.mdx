@@ -1,0 +1,61 @@
+---
+title: "Loading crawls — overview"
+description: "All supported crawl sources and how to pick the right loader for your workflow."
+---
+
+`screamingfrog` can load crawl data from five different sources. Each source suits a different workflow; the table below helps you pick the right one.
+
+## Choosing a source
+
+| Source | When to use | Loader page |
+|---|---|---|
+| CSV export directory | You already ran exports from the Screaming Frog UI, or you need exact GUI filter parity | [CSV exports](/loading/csv-exports) |
+| `.dbseospider` file | You have a packaged DB-mode crawl and want full SQL access without manual exports | [Derby & .dbseospider](/loading/derby-dbseospider) |
+| DB crawl ID | Screaming Frog is installed locally; you want to query a crawl directly from `ProjectInstanceData` | [Derby & .dbseospider](/loading/derby-dbseospider) |
+| `.duckdb` file | You previously exported a DuckDB cache and want fast repeated queries with no Derby startup cost | [DuckDB analytics cache](/loading/duckdb-cache) |
+| `.seospider` file | You have a raw Screaming Frog save file and want to convert it into a full DB-backed workflow | [.seospider conversion](/loading/seospider-conversion) |
+
+<Note>
+DB-backed loaders (`.dbseospider`, DB crawl ID, `.seospider`) default to DuckDB-backed analysis. Derby remains the crawl source-of-truth; DuckDB is the analysis layer built on top of it.
+</Note>
+
+## Quick examples
+
+Every source goes through `Crawl.load`. The library infers the source type from the path or the `source_type` argument.
+
+```python
+from screamingfrog import Crawl
+
+# CSV exports directory
+crawl = Crawl.load("./exports")
+
+# .dbseospider file (auto-promotes to DuckDB-backed analysis)
+crawl = Crawl.load("./crawl.dbseospider")
+
+# DuckDB analytics cache
+crawl = Crawl.load("./crawl.duckdb")
+
+# .seospider crawl file (converts to DB + DuckDB-backed analysis)
+crawl = Crawl.load("./crawl.seospider")
+
+# DB crawl ID from local ProjectInstanceData
+crawl = Crawl.load("138edb21-61d0-41cd-9e9b-725b592a471c", source_type="db_id")
+```
+
+## How the layers fit together
+
+```
+.seospider  ──►  .dbseospider  ──►  DuckDB cache
+   (raw)       (Derby DB store)    (analysis layer)
+
+CSV exports  ──────────────────►  CSV backend
+   (static)                       (no SQL)
+```
+
+- **Derby** is the source-of-truth for DB-mode crawls. It holds every crawled URL, response, and link in the original Screaming Frog relational schema.
+- **DuckDB** is the default analysis engine. DB-backed loads create a lightweight sidecar cache on first use and materialize heavier relations only when you request them.
+- **CSV exports** are static snapshots. They give you exact GUI filter parity but no raw SQL access.
+
+<Tip>
+If you're starting from a `.seospider` file or a DB crawl ID, you'll get DuckDB-backed analysis automatically. You don't need to export anything manually.
+</Tip>

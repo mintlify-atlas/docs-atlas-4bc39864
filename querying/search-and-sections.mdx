@@ -1,0 +1,131 @@
+---
+title: "Search and sections"
+description: "Search across pages and links by keyword, and scope queries to a URL prefix with crawl.section()."
+---
+
+## Sitewide search
+
+`crawl.search(term)` searches across all internal pages for a keyword. It returns a `SearchRowView` you can collect or iterate.
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+
+# Search all fields
+results = crawl.search("checkout").collect()
+
+# Limit to specific fields
+matching_pages = crawl.search("blog", fields=["Address", "Title 1"]).collect()
+
+# Case-sensitive search
+exact = crawl.search("JavaScript", case_sensitive=True).collect()
+```
+
+**Signature:** `crawl.search(term, fields=None, case_sensitive=False) -> SearchRowView`
+
+---
+
+## Searching within a tab
+
+Call `.search()` on any `TabView` to scope the search to that tab's rows:
+
+```python
+# Search within the response_codes tab
+results = crawl.tab("response_codes_all").search("example.com").collect()
+
+# Search titles tab for a keyword
+title_matches = crawl.tab("page_titles").search("review", fields=["Title 1"]).collect()
+```
+
+---
+
+## Searching links
+
+`LinkView` also supports `.search()`. Use this to find links matching a pattern in any link field:
+
+```python
+# Find nofollow inlinks
+nofollow_links = (
+    crawl.links("in")
+    .search("nofollow", fields=["Follow"])
+    .collect()
+)
+
+# Search outlinks by destination pattern
+external_matches = (
+    crawl.links("out")
+    .search("wikipedia.org", fields=["Address"])
+    .collect()
+)
+```
+
+---
+
+## URL-scoped sections
+
+`crawl.section(prefix)` returns a `CrawlSection` that restricts all queries to URLs starting with that prefix.
+
+```python
+blog = crawl.section("/blog")
+
+# Pages under /blog
+blog_pages = blog.pages().collect()
+
+# Outlinks from /blog
+blog_outlinks = blog.links("out").collect()
+
+# Inlinks to /blog
+blog_inlinks = blog.links("in").collect()
+```
+
+### Tab access within a section
+
+You can also access a specific tab scoped to the section:
+
+```python
+# All inlinks tab scoped to /blog
+blog_inlinks_tab = crawl.section("/blog").tab("all_inlinks").collect()
+```
+
+### Full URL prefix scoping
+
+For host-specific scoping, pass a full URL prefix instead of a path prefix:
+
+```python
+# Scope to a specific subdomain
+section = crawl.section("https://blog.example.com/")
+
+# Scope to a specific path on a specific host
+section = crawl.section("https://example.com/en/products")
+```
+
+<Note>
+Path prefix scoping (e.g., `"/blog"`) matches all URLs whose path starts with that string regardless of host. Use a full URL prefix for host-specific scoping.
+</Note>
+
+---
+
+## `CrawlSection` method summary
+
+| Method | Returns | Description |
+|---|---|---|
+| `.pages()` | `ScopedRowView` | Pages matching the prefix |
+| `.links(direction)` | `ScopedRowView` | Links in/out scoped to the prefix |
+| `.tab(name, fields=None)` | `ScopedRowView` | Any tab scoped to the prefix |
+
+---
+
+## Example: combine search and sections
+
+```python
+# Get all /blog pages with "canonical" in the address or title
+blog = crawl.section("/blog")
+blog_pages = blog.pages().collect()
+
+canonical_issues = [
+    p for p in blog_pages
+    if "canonical" in str(p.get("Address", "")).lower()
+    or "canonical" in str(p.get("Title 1", "")).lower()
+]
+```

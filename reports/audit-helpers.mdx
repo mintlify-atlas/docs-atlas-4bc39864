@@ -1,0 +1,320 @@
+---
+title: "Audit helpers"
+description: "Report helpers on Crawl for broken links, title and meta audits, indexability, orphan pages, and issue families."
+---
+
+Audit helpers are thin methods on `Crawl` that run common SEO report workflows and return plain lists of dicts. Each method works on every backend (CSV, Derby, DuckDB) and uses fast paths when cached data is available.
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+
+broken      = crawl.broken_links_report()
+title_meta  = crawl.title_meta_audit()
+non_index   = crawl.indexability_audit()
+orphans     = crawl.orphan_pages_report(only_indexable=True)
+security    = crawl.security_issues_report()
+canonical   = crawl.canonical_issues_report()
+hreflang    = crawl.hreflang_issues_report()
+redirects   = crawl.redirect_issues_report()
+```
+
+## Methods
+
+<AccordionGroup>
+
+  <Accordion title="broken_links_report(min_status, max_status, max_inlinks)">
+
+    Returns broken internal URLs together with their inlink counts and a sample of the pages that link to them.
+
+    ```python
+    broken_links_report(
+        min_status: int = 400,
+        max_status: int = 599,
+        max_inlinks: int = 25,
+    ) -> list[dict[str, Any]]
+    ```
+
+    **Parameters**
+
+    | Parameter | Default | Description |
+    |-----------|---------|-------------|
+    | `min_status` | `400` | Minimum HTTP status code to include. |
+    | `max_status` | `599` | Maximum HTTP status code to include. |
+    | `max_inlinks` | `25` | Maximum number of sampled inlink sources per broken URL. |
+
+    **Returns** a `list[dict]` where each entry represents one broken internal URL. Each dict typically includes `Address`, `Status Code`, an inlink count, and up to `max_inlinks` sampled source URLs.
+
+    <Note>
+      On lean DuckDB caches, this method falls back to the prewarmed Derby source backend so it returns without exporting the full `all_inlinks` table first.
+    </Note>
+
+    **Example** — print each broken URL with its inlinking pages:
+
+    ```python
+    from screamingfrog import Crawl
+
+    crawl = Crawl.load("./crawl.dbseospider")
+
+    for row in crawl.broken_links_report():
+        url  = row.get("Address")
+        code = row.get("Status Code")
+        print(f"{code}: {url}")
+        try:
+            inlinks = list(crawl.inlinks(url))
+        except Exception:
+            inlinks = []
+        for link in inlinks[:25]:
+            print(f"  <- {link.source} ({link.anchor_text or ''})")
+        if len(inlinks) > 25:
+            print(f"  ... {len(inlinks) - 25} more")
+    ```
+
+  </Accordion>
+
+  <Accordion title="broken_inlinks_report(min_status, max_status)">
+
+    Returns all inlinks that point to URLs returning a broken status code.
+
+    ```python
+    broken_inlinks_report(
+        min_status: int = 400,
+        max_status: int = 599,
+    ) -> list[dict[str, Any]]
+    ```
+
+    **Parameters**
+
+    | Parameter | Default | Description |
+    |-----------|---------|-------------|
+    | `min_status` | `400` | Minimum HTTP status code to include. |
+    | `max_status` | `599` | Maximum HTTP status code to include. |
+
+    **Returns** a `list[dict]` of inlink rows where the destination URL is within the broken status range. Each row includes the source URL, destination URL, and status code.
+
+    ```python
+    broken_inlinks = crawl.broken_inlinks_report()
+    for row in broken_inlinks:
+        print(row["Source"], "->", row["Address"], row["Status Code"])
+    ```
+
+  </Accordion>
+
+  <Accordion title="nofollow_inlinks_report()">
+
+    Returns all inlinks carrying a `nofollow` rel attribute.
+
+    ```python
+    nofollow_inlinks_report() -> list[dict[str, Any]]
+    ```
+
+    **Returns** a `list[dict]` of inlink rows where the `Follow` field is `nofollow`. Each row includes the source URL, destination URL, and rel attribute value.
+
+    ```python
+    nofollow = crawl.nofollow_inlinks_report()
+    for row in nofollow:
+        print(row["Source"], "->", row["Address"])
+    ```
+
+  </Accordion>
+
+  <Accordion title="title_meta_audit()">
+
+    Returns pages with missing titles or missing meta descriptions.
+
+    ```python
+    title_meta_audit() -> list[dict[str, Any]]
+    ```
+
+    **Returns** a `list[dict]` of issue rows. Each row contains `Address` and an issue type indicating whether the title or meta description is missing.
+
+    <Tip>
+      When `internal_all` is already in the DuckDB cache, `title_meta_audit()` uses a DuckDB-first path. Otherwise it falls back to the internal page model.
+    </Tip>
+
+    **Example** — print missing titles and meta descriptions separately:
+
+    ```python
+    from screamingfrog import Crawl
+
+    crawl = Crawl.load("./crawl.dbseospider")
+
+    print("Missing titles:")
+    for row in crawl.tab("page_titles_missing"):
+        print(f"  {row.get('Address')}")
+
+    print("\nMissing meta descriptions:")
+    for row in crawl.tab("meta_description_missing"):
+        print(f"  {row.get('Address')}")
+    ```
+
+    Or use the combined audit helper:
+
+    ```python
+    issues = crawl.title_meta_audit()
+    for row in issues:
+        print(row["Address"], row.get("Issue"))
+    ```
+
+  </Accordion>
+
+  <Accordion title="indexability_audit()">
+
+    Returns non-indexable pages with the fields that explain why they are excluded from the index.
+
+    ```python
+    indexability_audit() -> list[dict[str, Any]]
+    ```
+
+    **Returns** a `list[dict]` of non-indexable page rows. Each row includes `Address`, `Indexability`, `Indexability Status`, and related directive fields.
+
+    ```python
+    non_indexable = crawl.indexability_audit()
+    for row in non_indexable:
+        print(row["Address"], row.get("Indexability Status"))
+    ```
+
+  </Accordion>
+
+  <Accordion title="orphan_pages_report(ignore_self_links, only_indexable)">
+
+    Returns pages that have no inlinks from other crawled pages (orphan pages).
+
+    ```python
+    orphan_pages_report(
+        ignore_self_links: bool = True,
+        only_indexable: bool = False,
+    ) -> list[dict[str, Any]]
+    ```
+
+    **Parameters**
+
+    | Parameter | Default | Description |
+    |-----------|---------|-------------|
+    | `ignore_self_links` | `True` | Exclude self-referencing links when calculating inlink counts. |
+    | `only_indexable` | `False` | Return only indexable orphan pages. |
+
+    **Returns** a `list[dict]` of orphan page rows, each including `Address` and status fields.
+
+    ```python
+    # Indexable orphans only
+    orphans = crawl.orphan_pages_report(only_indexable=True)
+    for row in orphans:
+        print(row["Address"])
+    ```
+
+  </Accordion>
+
+  <Accordion title="security_issues_report()">
+
+    Returns pages flagged with security issues (for example, mixed content or missing HTTPS).
+
+    ```python
+    security_issues_report() -> list[dict[str, Any]]
+    ```
+
+    **Returns** a `list[dict]` of security issue rows. Each row includes `Address` and the security issue type.
+
+    ```python
+    security = crawl.security_issues_report()
+    for row in security:
+        print(row["Address"], row.get("Issue"))
+    ```
+
+  </Accordion>
+
+  <Accordion title="canonical_issues_report()">
+
+    Returns pages with canonical tag issues such as missing, self-referencing, or conflicting canonicals.
+
+    ```python
+    canonical_issues_report() -> list[dict[str, Any]]
+    ```
+
+    **Returns** a `list[dict]` of canonical issue rows with `Address` and issue detail fields.
+
+    ```python
+    canonical = crawl.canonical_issues_report()
+    for row in canonical:
+        print(row["Address"], row.get("Canonical Link Element 1"))
+    ```
+
+  </Accordion>
+
+  <Accordion title="hreflang_issues_report()">
+
+    Returns pages with hreflang annotation issues.
+
+    ```python
+    hreflang_issues_report() -> list[dict[str, Any]]
+    ```
+
+    **Returns** a `list[dict]` of hreflang issue rows. Each row includes `Address` and fields describing the specific hreflang problem.
+
+    <Note>
+      Some hreflang edge cases (for example, `incorrect language-code` variants) may not have exact Derby parity yet.
+    </Note>
+
+    ```python
+    hreflang = crawl.hreflang_issues_report()
+    for row in hreflang:
+        print(row["Address"], row.get("Issues"))
+    ```
+
+  </Accordion>
+
+  <Accordion title="redirect_issues_report()">
+
+    Returns pages with redirect issues such as redirect chains or loops.
+
+    ```python
+    redirect_issues_report() -> list[dict[str, Any]]
+    ```
+
+    **Returns** a `list[dict]` of redirect issue rows with `Address` and related redirect fields.
+
+    ```python
+    redirect_issues = crawl.redirect_issues_report()
+    for row in redirect_issues:
+        print(row["Address"], row.get("Redirect URL"))
+    ```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## All helpers at a glance
+
+<CardGroup cols={2}>
+  <Card title="broken_links_report" icon="link-slash">
+    Broken internal URLs with inlink counts and sampled sources.
+  </Card>
+  <Card title="broken_inlinks_report" icon="arrow-right-to-bracket">
+    Inlinks pointing to broken destination URLs.
+  </Card>
+  <Card title="nofollow_inlinks_report" icon="eye-slash">
+    All inlinks carrying a `nofollow` rel value.
+  </Card>
+  <Card title="title_meta_audit" icon="heading">
+    Pages missing `Title 1` or `Meta Description 1`.
+  </Card>
+  <Card title="indexability_audit" icon="robot">
+    Non-indexable pages with the reason fields.
+  </Card>
+  <Card title="orphan_pages_report" icon="island-tropical">
+    Pages with no inlinks from other crawled pages.
+  </Card>
+  <Card title="security_issues_report" icon="shield-halved">
+    Pages flagged with security issues.
+  </Card>
+  <Card title="canonical_issues_report" icon="circle-check">
+    Pages with missing or conflicting canonical tags.
+  </Card>
+  <Card title="hreflang_issues_report" icon="globe">
+    Pages with hreflang annotation problems.
+  </Card>
+  <Card title="redirect_issues_report" icon="rotate">
+    Pages with redirect chain or loop issues.
+  </Card>
+</CardGroup>

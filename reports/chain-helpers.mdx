@@ -1,0 +1,209 @@
+---
+title: "Chain helpers"
+description: "Traverse redirect and canonical chains with hop-count and loop filters. Includes redirect_chains, canonical_chains, redirect_and_canonical_chains, and redirect_chain_report."
+---
+
+Chain helpers let you iterate redirect and canonical chains stored in a crawl, with optional filtering by hop count and loop status. They work on every backend. When the chain tabs are not yet materialized in a DuckDB cache, they fall back to raw DuckDB traversal.
+
+```python
+from screamingfrog import Crawl
+
+crawl = Crawl.load("./crawl.dbseospider")
+
+# Redirect chains with 3+ hops and no loop
+for row in crawl.redirect_chains(min_hops=3, loop=False):
+    print(row["Address"], row.get("Number of Redirects"))
+
+# Canonical chains with 2+ hops
+for row in crawl.canonical_chains(min_hops=2):
+    print(row["Address"], row.get("Number of Canonicals"))
+
+# Mixed redirect + canonical chains with 4+ hops
+for row in crawl.redirect_and_canonical_chains(min_hops=4):
+    print(row["Address"], row.get("Number of Redirects/Canonicals"))
+```
+
+## Filter parameters
+
+All three chain iterators share the same parameters:
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `min_hops` | `int \| None` | `None` | Return only chains with at least this many hops. `None` applies no lower bound. |
+| `max_hops` | `int \| None` | `None` | Return only chains with at most this many hops. `None` applies no upper bound. |
+| `loop` | `bool \| None` | `None` | `True` returns only looping chains, `False` returns only non-looping chains, `None` returns all chains regardless of loop status. |
+
+## Methods
+
+<AccordionGroup>
+
+  <Accordion title="redirect_chains(min_hops, max_hops, loop)">
+
+    Iterates rows from the `redirect_chains` tab with optional hop-count and loop filters.
+
+    ```python
+    redirect_chains(
+        min_hops: int | None = None,
+        max_hops: int | None = None,
+        loop: bool | None = None,
+    ) -> Iterator[dict[str, Any]]
+    ```
+
+    Each row dict includes:
+    - `Address` — the starting URL of the chain
+    - `Number of Redirects` — total hop count
+    - `Loop` — whether the chain forms a loop
+    - Intermediate hop fields (`Redirect URL 1`, `Redirect URL 2`, …)
+
+    ```python
+    # All chains with exactly 2 hops
+    for row in crawl.redirect_chains(min_hops=2, max_hops=2):
+        print(row["Address"], row["Number of Redirects"])
+
+    # Only looping chains
+    for row in crawl.redirect_chains(loop=True):
+        print(row["Address"])
+    ```
+
+  </Accordion>
+
+  <Accordion title="canonical_chains(min_hops, max_hops, loop)">
+
+    Iterates rows from the `canonical_chains` tab with optional filters.
+
+    ```python
+    canonical_chains(
+        min_hops: int | None = None,
+        max_hops: int | None = None,
+        loop: bool | None = None,
+    ) -> Iterator[dict[str, Any]]
+    ```
+
+    Each row dict includes:
+    - `Address` — the starting URL
+    - `Number of Canonicals` — total hop count
+    - `Loop` — loop status
+    - Intermediate hop fields (`Canonical URL 1`, `Canonical URL 2`, …)
+
+    ```python
+    for row in crawl.canonical_chains(min_hops=2):
+        print(row["Address"], row.get("Number of Canonicals"))
+    ```
+
+  </Accordion>
+
+  <Accordion title="redirect_and_canonical_chains(min_hops, max_hops, loop)">
+
+    Iterates rows from the mixed `redirect_and_canonical_chains` tab, which combines redirect and canonical hops into one traversal.
+
+    ```python
+    redirect_and_canonical_chains(
+        min_hops: int | None = None,
+        max_hops: int | None = None,
+        loop: bool | None = None,
+    ) -> Iterator[dict[str, Any]]
+    ```
+
+    Each row dict includes:
+    - `Address` — the starting URL
+    - `Number of Redirects/Canonicals` — combined hop count
+    - `Loop` — loop status
+
+    ```python
+    for row in crawl.redirect_and_canonical_chains(min_hops=4):
+        print(row["Address"], row.get("Number of Redirects/Canonicals"))
+    ```
+
+  </Accordion>
+
+  <Accordion title="redirect_chain_report(min_hops, max_hops, loop)">
+
+    A collected convenience wrapper around `redirect_chains(...)`. Returns a `list` instead of an iterator.
+
+    ```python
+    redirect_chain_report(
+        min_hops: int | None = None,
+        max_hops: int | None = None,
+        loop: bool | None = None,
+    ) -> list[dict[str, Any]]
+    ```
+
+    Use this when you want a fully materialized list you can index, slice, or pass to a DataFrame:
+
+    ```python
+    chains = crawl.redirect_chain_report(min_hops=3)
+    print(f"Found {len(chains)} chains with 3+ hops")
+    for row in chains[:10]:
+        print(row["Address"], row["Number of Redirects"])
+    ```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Tab-access equivalent
+
+All chain helpers read from the same underlying tab data. You can access the raw tab directly if you need full control over filtering:
+
+```python
+# Via helper (ergonomic, with hop/loop filtering)
+rows = list(crawl.redirect_chains(min_hops=4, loop=False))
+
+# Via tab (manual filtering)
+rows = [
+    r for r in crawl.tab("redirect_chains")
+    if (r.get("Number of Redirects") or 0) > 3
+]
+```
+
+The three available tab names are:
+- `redirect_chains`
+- `canonical_chains`
+- `redirect_and_canonical_chains`
+
+<Note>
+  When chain tabs are not yet materialized in the DuckDB cache, the chain helpers fall back to raw DuckDB traversal automatically. You do not need to pre-export chain tabs before calling these methods.
+</Note>
+
+## Practical examples
+
+<Tabs>
+  <Tab title="Long redirect chains">
+    Find all redirect chains with 3 or more hops that are not loops:
+
+    ```python
+    from screamingfrog import Crawl
+
+    crawl = Crawl.load("./crawl.dbseospider")
+
+    long_chains = crawl.redirect_chain_report(min_hops=3, loop=False)
+    print(f"{len(long_chains)} long redirect chains found")
+    for row in long_chains:
+        print(row["Address"], "-", row["Number of Redirects"], "hops")
+    ```
+  </Tab>
+  <Tab title="Canonical loop detection">
+    Find all canonical chains that form a loop:
+
+    ```python
+    from screamingfrog import Crawl
+
+    crawl = Crawl.load("./crawl.dbseospider")
+
+    for row in crawl.canonical_chains(loop=True):
+        print("Loop:", row["Address"])
+    ```
+  </Tab>
+  <Tab title="Mixed chain summary">
+    Summarise pages involved in mixed redirect+canonical chains:
+
+    ```python
+    from screamingfrog import Crawl
+
+    crawl = Crawl.load("./crawl.dbseospider")
+
+    chains = list(crawl.redirect_and_canonical_chains(min_hops=2))
+    print(f"{len(chains)} mixed chains with 2+ hops")
+    ```
+  </Tab>
+</Tabs>

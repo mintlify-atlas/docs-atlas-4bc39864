@@ -1,0 +1,143 @@
+---
+title: "DuckDB analytics cache"
+description: "Export, load, and query DuckDB analytics caches for fast repeated analysis without Derby startup overhead."
+---
+
+DuckDB is the default analysis engine for all DB-backed crawl workflows. After the first load, most queries run entirely from DuckDB without touching Derby — which means no JVM startup and much faster repeated reads.
+
+## Why DuckDB
+
+- **No Derby startup on repeat queries.** After the initial export, the cache is read-only DuckDB — no Java required.
+- **Lazy materialization.** Cold-cache loads start with a lean sidecar. Heavier tab families (all inlinks, all outlinks, chain tables) are only materialized when you request them.
+- **Multi-crawl namespaces.** One `.duckdb` file can hold multiple crawls under separate namespaces.
+- **Source-backed fallback.** If a tab isn't cached yet, the library falls back to Derby automatically — no manual re-export needed.
+
+## Export to DuckDB
+
+Call `crawl.export_duckdb()` on any Derby-backed crawl:
+
+```python
+from screamingfrog import Crawl
+
+derby_crawl = Crawl.load("./crawl.dbseospider", dbseospider_backend="derby", csv_fallback=False)
+derby_crawl.export_duckdb("./crawl.duckdb", if_exists="auto")
+```
+
+Pass `tabs="all"` to materialize every currently mapped tab into the cache upfront:
+
+```python
+derby_crawl.export_duckdb("./crawl.duckdb", tabs="all", if_exists="auto")
+```
+
+<Note>
+`if_exists="auto"` (the default for repeat loads) rebuilds the cache only when the Derby source has changed. Use `if_exists="replace"` to always rebuild.
+</Note>
+
+## Load a DuckDB cache
+
+```python
+fast = Crawl.load("./crawl.duckdb")
+```
+
+Or use the explicit constructor:
+
+```python
+fast = Crawl.from_duckdb("./crawl.duckdb")
+```
+
+Once loaded, you can run the full query API against it:
+
+```python
+pages_404 = fast.pages().filter(status_code=404).collect()
+lightweight = fast.pages().select("Address", "Status Code", "Title 1").collect()
+broken_inlinks = fast.links("in").select("Source", "Address", "Status Code").filter(status_code=404).collect()
+matching_pages = fast.search("canonical", fields=["Address", "Title 1"]).collect()
+```
+
+## Multi-crawl namespaces
+
+One `.duckdb` file can store multiple crawls under distinct namespaces. Export each crawl with a `namespace` argument:
+
+```python
+derby_crawl.export_duckdb("./portfolio.duckdb", namespace="client-a", if_exists="auto")
+other_crawl.export_duckdb("./portfolio.duckdb", namespace="client-b", if_exists="auto")
+```
+
+List the namespaces stored in a file:
+
+```python
+namespaces = Crawl.duckdb_namespaces("./portfolio.duckdb")
+print(namespaces)  # ['client-a', 'client-b']
+```
+
+Load a specific namespace:
+
+```python
+client_a = Crawl.from_duckdb("./portfolio.duckdb", namespace="client-a")
+```
+
+## Export helpers for DB crawl IDs
+
+You can export directly from a DB crawl ID without loading first:
+
+```python
+from screamingfrog import export_duckdb_from_db_id
+
+export_duckdb_from_db_id(
+    "138edb21-61d0-41cd-9e9b-725b592a471c",
+    "./crawl.duckdb",
+    if_exists="auto",
+)
+```
+
+The `export_duckdb_from_derby()` top-level helper works the same way from a Derby `.dbseospider` path:
+
+```python
+from screamingfrog import export_duckdb_from_derby
+
+export_duckdb_from_derby("./crawl.dbseospider", "./crawl.duckdb", if_exists="auto")
+```
+
+## Lean vs. materialized caches
+
+By default, DB-backed loads create a **lean sidecar cache**: a small DuckDB file that keeps Derby prewarmed as the lazy source backend. Heavier relations are only written to DuckDB when you actually query them.
+
+If you want a **fully materialized cache** — so that every tab can be read without Derby — use `tabs="all"` at export time:
+
+```python
+derby_crawl.export_duckdb("./crawl.duckdb", tabs="all")
+```
+
+<Tip>
+For most workflows, the lean default is faster on first use. Use `tabs="all"` when you plan to read many tab families offline, or when you want to share the cache without including the original Derby source.
+</Tip>
+
+## Default tables and tabs
+
+Two constants exported from the package define the default sets used by `export_duckdb`:
+
+```python
+from screamingfrog import DEFAULT_DUCKDB_TABLES, DEFAULT_DUCKDB_TABS
+
+print(DEFAULT_DUCKDB_TABLES)
+# ("APP.URLS", "APP.LINKS", "APP.UNIQUE_URLS")
+
+print(DEFAULT_DUCKDB_TABS)
+# ("internal_all", "all_inlinks", "all_outlinks",
+#  "redirect_chains", "canonical_chains", "redirect_and_canonical_chains")
+```
+
+Pass these to `export_duckdb(tables=..., tabs=...)` if you want the default set as an explicit baseline to extend from. Pass `tables=()` to skip raw-table materialization entirely.
+
+## Raw SQL against DuckDB
+
+The query builder works against DuckDB-backed crawls:
+
+```python
+rows = (
+    fast.query("APP", "URLS")
+    .select("ENCODED_URL", "RESPONSE_CODE")
+    .where("RESPONSE_CODE >= ?", 400)
+    .collect()
+)
+```
